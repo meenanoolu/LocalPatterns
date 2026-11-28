@@ -9,19 +9,19 @@
   --accent: #6366f1;
   --ok: #22c55e;
 }
-body { font-family: 'Inter', system-ui, sans-serif; background: var(--bg); color: var(--text); }
+body { font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); }
 .app { display: flex; min-height: 100vh; }
 .sidebar {
   width: 220px; background: var(--side); border-right: 1px solid var(--line);
   padding: 22px 16px; display: flex; flex-direction: column; gap: 24px; flex-shrink: 0;
 }
 .logo { font-size: 18px; font-weight: 750; letter-spacing: -0.02em; background: linear-gradient(90deg,#22c55e,#6366f1); -webkit-background-clip: text; color: transparent; }
-.sidebar nav { display: flex; flex-direction: column; gap: 4px; }
-.sidebar nav button {
+.sidebar nav, .mobile-nav { display: flex; flex-direction: column; gap: 4px; }
+.sidebar nav button, .mobile-nav button {
   text-align: left; background: transparent; border: none; color: var(--muted); padding: 10px 12px;
   border-radius: 10px; cursor: pointer; font-size: 14px; font-weight: 550;
 }
-.sidebar nav button.active { background: rgba(99,102,241,0.15); color: #fff; }
+.sidebar nav button.active, .mobile-nav button.active { background: rgba(99,102,241,0.15); color: #fff; }
 .side-meta { margin-top: auto; font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 6px; }
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #555; margin-right: 6px; }
 .dot.ok { background: var(--ok); }
@@ -65,13 +65,16 @@ textarea { width: 100%; margin-top: 8px; min-height: 100px; resize: vertical; }
 .pill.cloud { background: #1e40af; }
 .insight-text { white-space: pre-wrap; font-size: 14px; line-height: 1.55; }
 .banner { background: rgba(251,191,36,0.1); border: 1px solid rgba(251,191,36,0.25); color: #fde68a; padding: 10px 12px; border-radius: 10px; font-size: 13px; margin: 8px 0; }
-.actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px; }
+.actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px; flex-wrap: wrap; }
 details { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
 pre { background: #0c0f16; border: 1px dashed var(--line); border-radius: 10px; padding: 10px; margin-top: 6px; font-size: 12.5px; white-space: pre-wrap; }
+.disclaimer { font-size: 12px; color: var(--muted); margin-top: 16px; text-align: center; }
+.mobile-nav { display: none; gap: 8px; margin-bottom: 16px; }
 @media (max-width: 800px) {
   .sidebar { display: none; }
   .main { padding: 20px 16px; }
   .stats { grid-template-columns: 1fr; }
+  .mobile-nav { display: flex; }
 }
 .hint { font-size: 12px; color: var(--muted); margin-top: 8px; display: flex; gap: 8px; align-items: center; }
 .pill.small { font-size: 10.5px; }
