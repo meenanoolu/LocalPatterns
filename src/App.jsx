@@ -14,10 +14,25 @@ export default function App() {
   const [source, setSource] = useState('');
   const [loading, setLoading] = useState(false);
   const [nanoStatus, setNanoStatus] = useState('checking...');
+  const [latency, setLatency] = useState(null);
 
   useEffect(() => {
     const saved = localStorage.getItem('localpatterns-entries');
-    if (saved) setEntries(JSON.parse(saved));
+    if (saved) {
+      setEntries(JSON.parse(saved));
+    } else {
+      const samples = [
+        { id: 1, type: 'finance', date: '2026-11-25', amount: 42, category: 'Coffee', note: 'Office' },
+        { id: 2, type: 'finance', date: '2026-11-24', amount: 128, category: 'Groceries', note: 'Weekly' },
+        { id: 3, type: 'finance', date: '2026-11-23', amount: 65, category: 'Transport', note: 'Uber' },
+        { id: 4, type: 'finance', date: '2026-11-22', amount: 210, category: 'Dining', note: 'Dinner out' },
+        { id: 5, type: 'health', date: '2026-11-25', symptom: 'Headache', severity: 6, note: 'After long meeting' },
+        { id: 6, type: 'health', date: '2026-11-24', symptom: 'Tired', severity: 4, note: 'Poor sleep' },
+        { id: 7, type: 'health', date: '2026-11-23', symptom: 'Back pain', severity: 5, note: 'Desk work' },
+      ];
+      setEntries(samples);
+      localStorage.setItem('localpatterns-entries', JSON.stringify(samples));
+    }
 
     async function checkNano() {
       try {
@@ -47,34 +62,37 @@ export default function App() {
       id: Date.now(),
       type: mode,
       date: new Date().toISOString().slice(0, 10),
-      ...(mode === 'finance' ? { amount: Number(amount), category, note } : { symptom, severity: Number(severity), note })
+      ...(mode === 'finance'
+        ? { amount: Number(amount), category: category || 'Other', note }
+        : { symptom, severity: Number(severity), note })
     };
 
-    const updated = [entry, ...entries];
-    saveEntries(updated);
+    saveEntries([entry, ...entries]);
     setAmount(''); setCategory(''); setNote(''); setSymptom(''); setSeverity(5);
   };
 
   const extractPatterns = async () => {
-    if (entries.length === 0) return;
-    setLoading(true);
-
     const relevant = entries.filter(e => e.type === mode);
-    const summaryText = relevant.slice(0, 20).map(e => {
-      if (e.type === 'finance') return `${e.date}: $${e.amount} on ${e.category || 'misc'} (${e.note || ''})`;
-      return `${e.date}: ${e.symptom} severity ${e.severity}/10 (${e.note || ''})`;
+    if (relevant.length === 0) return;
+    setLoading(true);
+    const start = performance.now();
+
+    const summaryText = relevant.slice(0, 15).map(e => {
+      if (e.type === 'finance') return `${e.date}: spent on ${e.category || 'misc'}`;
+      return `${e.date}: noted symptom severity ${e.severity}/10`;
     }).join('\n');
 
     const prompt = mode === 'finance'
-      ? `Extract only anonymized spending patterns from this private log. Do not include specific amounts that could identify the person. Return a short list of patterns:\n\n${summaryText}`
-      : `Extract only anonymized health patterns from this private log. Do not include specific symptoms that could identify the person. Return a short list of patterns:\n\n${summaryText}`;
+      ? `From these private spending notes, extract only high-level anonymized patterns (no exact amounts or personal details). Return 3-4 short bullet points:\n\n${summaryText}`
+      : `From these private health notes, extract only high-level anonymized patterns (no specific symptoms that could identify someone). Return 3-4 short bullet points:\n\n${summaryText}`;
 
     try {
       const result = await onDeviceModel.generateContent(prompt);
       setPatterns(result.response.text());
       setSource(result.response.inferenceSource || 'on-device');
+      setLatency(Math.round(performance.now() - start));
     } catch (err) {
-      setPatterns('On-device pattern extraction failed. Enable Gemini Nano.');
+      setPatterns('On-device extraction failed. Enable Gemini Nano in Chrome flags and retry.');
       setSource('error');
     }
     setLoading(false);
@@ -83,101 +101,123 @@ export default function App() {
   const getCloudInsight = async () => {
     if (!patterns) return;
     setLoading(true);
+    const start = performance.now();
 
-    const prompt = `Based only on these anonymized patterns, give 3 practical insights or suggestions. Do not ask for more personal data.\n\nPatterns:\n${patterns}`;
+    const prompt = `Using only these anonymized patterns, give 3 practical, general insights. Do not ask for more personal data.\n\n${patterns}`;
 
     try {
       const result = await cloudModel.generateContent(prompt);
       setInsight(result.response.text());
       setSource(result.response.inferenceSource || 'cloud');
+      setLatency(Math.round(performance.now() - start));
     } catch (err) {
-      setInsight('Cloud insight failed. Check Firebase AI Logic + App Check.');
+      setInsight('Cloud insight failed. Check Firebase AI Logic and App Check.');
     }
     setLoading(false);
   };
 
-  const currentEntries = entries.filter(e => e.type === mode);
+  const current = entries.filter(e => e.type === mode);
+  const totalSpend = current.filter(e => e.amount).reduce((s, e) => s + e.amount, 0);
 
   return (
-    <div style={{ maxWidth: 900, margin: '0 auto', padding: '28px 18px' }}>
-      <header style={{ textAlign: 'center', marginBottom: 28 }}>
-        <h1 style={{ fontSize: 32, fontWeight: 700, background: 'linear-gradient(90deg, #34d399, #60a5fa)', WebkitBackgroundClip: 'text', color: 'transparent' }}>
+    <div style={{ maxWidth: 920, margin: '0 auto', padding: '24px 16px' }}>
+      <header style={{ textAlign: 'center', marginBottom: 24 }}>
+        <h1 style={{ fontSize: 30, fontWeight: 700, background: 'linear-gradient(90deg, #34d399, #60a5fa)', WebkitBackgroundClip: 'text', color: 'transparent' }}>
           LocalPatterns
         </h1>
-        <p style={{ color: '#9ca3af', marginTop: 6 }}>Raw health & finance data stays on your device. Only anonymized patterns leave.</p>
-        <div style={{ marginTop: 10, fontSize: 13, color: nanoStatus === 'available' ? '#34d399' : '#fbbf24' }}>
+        <p style={{ color: '#9ca3af', marginTop: 4, fontSize: 15 }}>
+          Your health & money stay local. Only anonymized patterns leave the device.
+        </p>
+        <div style={{ marginTop: 8, fontSize: 13, color: nanoStatus === 'available' ? '#34d399' : '#fbbf24' }}>
           Gemini Nano: {nanoStatus}
         </div>
       </header>
 
-      <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginBottom: 20 }}>
-        <button onClick={() => setMode('finance')} style={{ ...tab, background: mode === 'finance' ? '#1e40af' : '#1f2937' }}>Finance</button>
-        <button onClick={() => setMode('health')} style={{ ...tab, background: mode === 'health' ? '#065f46' : '#1f2937' }}>Health</button>
+      <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginBottom: 18 }}>
+        <button onClick={() => { setMode('finance'); setPatterns(''); setInsight(''); }} style={{ ...tab, background: mode === 'finance' ? '#1e40af' : '#1f2937' }}>Finance</button>
+        <button onClick={() => { setMode('health'); setPatterns(''); setInsight(''); }} style={{ ...tab, background: mode === 'health' ? '#065f46' : '#1f2937' }}>Health</button>
       </div>
 
-      <div style={{ background: '#161922', borderRadius: 14, padding: 18, marginBottom: 20, border: '1px solid #2d3348' }}>
-        <h3 style={{ marginBottom: 12 }}>{mode === 'finance' ? 'Add Expense' : 'Add Health Note'}</h3>
+      <div style={{ background: '#161922', borderRadius: 14, padding: 16, marginBottom: 16, border: '1px solid #2d3348' }}>
+        <h3 style={{ marginBottom: 10, fontSize: 16 }}>{mode === 'finance' ? 'Add expense' : 'Add health note'}</h3>
         {mode === 'finance' ? (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             <input placeholder="Amount" type="number" value={amount} onChange={e => setAmount(e.target.value)} style={input} />
             <input placeholder="Category" value={category} onChange={e => setCategory(e.target.value)} style={input} />
-            <input placeholder="Note (optional)" value={note} onChange={e => setNote(e.target.value)} style={{ ...input, flex: 1 }} />
+            <input placeholder="Note" value={note} onChange={e => setNote(e.target.value)} style={{ ...input, minWidth: 140 }} />
           </div>
         ) : (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-            <input placeholder="Symptom or note" value={symptom} onChange={e => setSymptom(e.target.value)} style={{ ...input, flex: 2 }} />
-            <label style={{ fontSize: 14 }}>Severity: {severity}</label>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            <input placeholder="Symptom" value={symptom} onChange={e => setSymptom(e.target.value)} style={{ ...input, flex: 1 }} />
+            <span style={{ fontSize: 14 }}>Severity {severity}</span>
             <input type="range" min="1" max="10" value={severity} onChange={e => setSeverity(e.target.value)} />
-            <input placeholder="Extra note" value={note} onChange={e => setNote(e.target.value)} style={input} />
+            <input placeholder="Note" value={note} onChange={e => setNote(e.target.value)} style={input} />
           </div>
         )}
-        <button onClick={addEntry} style={btn}>Add Entry (stays local)</button>
+        <button onClick={addEntry} style={btn}>Save locally</button>
       </div>
 
-      <div style={{ marginBottom: 20 }}>
-        <h3 style={{ fontSize: 15, marginBottom: 8, color: '#9ca3af' }}>Your entries ({currentEntries.length}) — local only</h3>
-        <div style={{ maxHeight: 200, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {currentEntries.slice(0, 8).map(e => (
-            <div key={e.id} style={{ background: '#161922', padding: '8px 12px', borderRadius: 8, fontSize: 13, border: '1px solid #2d3348' }}>
-              {e.date} · {mode === 'finance' ? `$${e.amount} ${e.category}` : `${e.symptom} (${e.severity}/10)`} {e.note && `· ${e.note}`}
-            </div>
-          ))}
-          {currentEntries.length === 0 && <div style={{ color: '#6b7280', fontSize: 13 }}>No entries yet</div>}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
+        <div style={{ background: '#161922', borderRadius: 12, padding: 14, border: '1px solid #2d3348' }}>
+          <div style={{ fontSize: 13, color: '#9ca3af' }}>Local entries</div>
+          <div style={{ fontSize: 22, fontWeight: 600 }}>{current.length}</div>
+          {mode === 'finance' && <div style={{ fontSize: 13, color: '#9ca3af' }}>Total ${totalSpend.toFixed(0)}</div>}
+        </div>
+        <div style={{ background: '#161922', borderRadius: 12, padding: 14, border: '1px solid #2d3348' }}>
+          <div style={{ fontSize: 13, color: '#9ca3af' }}>Last action</div>
+          <div style={{ fontSize: 14, marginTop: 4 }}>{source || '—'} {latency ? `· ${latency}ms` : ''}</div>
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: 12, marginBottom: 20 }}>
-        <button onClick={extractPatterns} disabled={loading || currentEntries.length === 0} style={btnPrimary}>
-          {loading ? 'Extracting...' : 'Extract Patterns On-Device'}
+      <div style={{ marginBottom: 16 }}>
+        <div style={{ fontSize: 13, color: '#9ca3af', marginBottom: 6 }}>Recent (never leaves device)</div>
+        <div style={{ maxHeight: 160, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {current.slice(0, 6).map(e => (
+            <div key={e.id} style={{ background: '#161922', padding: '7px 11px', borderRadius: 8, fontSize: 13, border: '1px solid #2d3348' }}>
+              {e.date} · {mode === 'finance' ? `$${e.amount} ${e.category}` : `${e.symptom} (${e.severity}/10)`}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
+        <button onClick={extractPatterns} disabled={loading || current.length === 0} style={btnPrimary}>
+          {loading ? 'Working...' : 'Extract Patterns (On-Device)'}
         </button>
         <button onClick={getCloudInsight} disabled={loading || !patterns} style={btnPrimary}>
-          Cloud Insights (anonymized only)
+          Get Insights (Cloud, Anonymized)
         </button>
       </div>
 
       {patterns && (
-        <div style={{ background: '#161922', borderRadius: 12, padding: 16, marginBottom: 16, border: '1px solid #2d3348' }}>
-          <h4 style={{ marginBottom: 8 }}>Anonymized Patterns <span style={badge}>{source}</span></h4>
-          <div style={{ whiteSpace: 'pre-wrap', fontSize: 14, lineHeight: 1.6 }}>{patterns}</div>
+        <div style={{ background: '#161922', borderRadius: 12, padding: 14, marginBottom: 12, border: '1px solid #2d3348' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <h4>Anonymized Patterns</h4>
+            <span style={badge}>{source}</span>
+          </div>
+          <div style={{ whiteSpace: 'pre-wrap', fontSize: 14, lineHeight: 1.55 }}>{patterns}</div>
         </div>
       )}
 
       {insight && (
-        <div style={{ background: '#161922', borderRadius: 12, padding: 16, border: '1px solid #2d3348' }}>
-          <h4 style={{ marginBottom: 8 }}>Cloud Insights <span style={badge}>{source}</span></h4>
-          <div style={{ whiteSpace: 'pre-wrap', fontSize: 14, lineHeight: 1.6 }}>{insight}</div>
+        <div style={{ background: '#161922', borderRadius: 12, padding: 14, border: '1px solid #2d3348' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <h4>Cloud Insights</h4>
+            <span style={badge}>{source}</span>
+          </div>
+          <div style={{ whiteSpace: 'pre-wrap', fontSize: 14, lineHeight: 1.55 }}>{insight}</div>
         </div>
       )}
 
-      <footer style={{ textAlign: 'center', marginTop: 40, color: '#6b7280', fontSize: 12 }}>
-        LocalPatterns · Raw data never leaves the device · Firebase AI Logic Hybrid
+      <footer style={{ textAlign: 'center', marginTop: 36, color: '#6b7280', fontSize: 12 }}>
+        LocalPatterns · Raw data stays local · Firebase AI Logic Hybrid Inference
       </footer>
     </div>
   );
 }
 
-const btn = { marginTop: 12, background: '#374151', color: 'white', border: 'none', padding: '10px 18px', borderRadius: 8, cursor: 'pointer' };
-const btnPrimary = { background: 'linear-gradient(90deg, #3b82f6, #8b5cf6)', color: 'white', border: 'none', padding: '11px 18px', borderRadius: 10, fontWeight: 600, cursor: 'pointer' };
-const input = { background: '#0c0e14', color: '#e5e7eb', border: '1px solid #374151', borderRadius: 8, padding: '8px 12px', fontSize: 14 };
-const tab = { padding: '8px 20px', borderRadius: 20, border: 'none', color: 'white', cursor: 'pointer' };
-const badge = { background: '#1e40af', padding: '2px 8px', borderRadius: 10, fontSize: 11, marginLeft: 8 };
+const btn = { marginTop: 10, background: '#374151', color: 'white', border: 'none', padding: '9px 16px', borderRadius: 8, cursor: 'pointer', fontSize: 14 };
+const btnPrimary = { background: 'linear-gradient(90deg, #3b82f6, #8b5cf6)', color: 'white', border: 'none', padding: '10px 16px', borderRadius: 10, fontWeight: 600, cursor: 'pointer', fontSize: 14 };
+const input = { background: '#0c0e14', color: '#e5e7eb', border: '1px solid #374151', borderRadius: 8, padding: '8px 10px', fontSize: 14 };
+const tab = { padding: '8px 18px', borderRadius: 20, border: 'none', color: 'white', cursor: 'pointer', fontSize: 14 };
+const badge = { background: '#1e40af', padding: '3px 9px', borderRadius: 10, fontSize: 11 };
