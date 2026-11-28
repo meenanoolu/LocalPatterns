@@ -1,25 +1,55 @@
 import { initializeApp } from "firebase/app";
+import { initializeAppCheck, ReCaptchaV3Provider } from "firebase/app-check";
 import { getAI, getGenerativeModel, GoogleAIBackend, InferenceMode } from "firebase/ai";
 
+// Config comes from build-time env vars (see .env.example). Firebase web config values are
+// identifiers, not secrets, but keeping them out of source lets each deploy use its own
+// restricted key. Access is actually enforced by the API key restrictions + App Check.
+const env = import.meta.env;
+
 const firebaseConfig = {
-  apiKey: "AIzaSyAndFczoENBAkO9FQLYneurXLlfD3Qh7jo",
-  authDomain: "local-patterns.firebaseapp.com",
-  projectId: "local-patterns",
-  storageBucket: "local-patterns.firebasestorage.app",
-  messagingSenderId: "213000714572",
-  appId: "1:213000714572:web:efc736b64b4d9efc8a37e9",
-  measurementId: "G-MH3GHK174T"
+  apiKey: env.VITE_FIREBASE_API_KEY,
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: env.VITE_FIREBASE_APP_ID,
+  measurementId: env.VITE_FIREBASE_MEASUREMENT_ID,
 };
 
-const app = initializeApp(firebaseConfig);
+export const firebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId);
 
-export const ai = getAI(app, { backend: new GoogleAIBackend() });
+export let appCheckMode = 'off';
+export let onDeviceModel = null;
+export let cloudModel = null;
 
-export const onDeviceModel = getGenerativeModel(ai, {
-  mode: InferenceMode.ONLY_ON_DEVICE,
-});
+if (firebaseConfigured) {
+  const app = initializeApp(firebaseConfig);
 
-export const cloudModel = getGenerativeModel(ai, {
-  mode: InferenceMode.ONLY_IN_CLOUD,
-  inCloudParams: { model: "gemini-2.5-flash" }
-});
+  if (env.VITE_APPCHECK_DEBUG === 'true') {
+    // Prints a debug token to the console; register it under App Check > Manage debug tokens.
+    self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+    initializeAppCheck(app, {
+      provider: new ReCaptchaV3Provider(env.VITE_RECAPTCHA_V3_SITE_KEY || 'unused-in-debug'),
+      isTokenAutoRefreshEnabled: true,
+    });
+    appCheckMode = 'debug';
+  } else if (env.VITE_RECAPTCHA_V3_SITE_KEY) {
+    initializeAppCheck(app, {
+      provider: new ReCaptchaV3Provider(env.VITE_RECAPTCHA_V3_SITE_KEY),
+      isTokenAutoRefreshEnabled: true,
+    });
+    appCheckMode = 'recaptcha';
+  }
+
+  const ai = getAI(app, { backend: new GoogleAIBackend() });
+
+  // Step 1: raw-log digest never leaves the browser. ONLY_ON_DEVICE guarantees no cloud fallback.
+  onDeviceModel = getGenerativeModel(ai, { mode: InferenceMode.ONLY_ON_DEVICE });
+
+  // Step 2: only the user-reviewed, anonymized patterns go to the cloud model.
+  cloudModel = getGenerativeModel(ai, {
+    mode: InferenceMode.ONLY_IN_CLOUD,
+    inCloudParams: { model: env.VITE_CLOUD_MODEL || "gemini-2.5-flash" },
+  });
+}
