@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
-import { onDeviceModel, cloudModel, firebaseConfigured, appCheckMode } from './firebase';
-import { summarize, localPatterns, redact } from './patterns';
+import { onDeviceModel, cloudModel, hybridModel, firebaseConfigured, appCheckMode } from './firebase';
+import { summarize, localPatterns, redact, parseQuickLog, coerceEntry, weekSeries } from './patterns';
 
 const STORE_KEY = 'localpatterns-entries';
 const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
@@ -40,12 +40,17 @@ export default function App() {
   const [form, setForm] = useState({ amount: '', category: '', note: '', symptom: '', severity: 5 });
   const [patterns, setPatterns] = useState('');
   const [patternsRun, setPatternsRun] = useState(null);
-  const [insight, setInsight] = useState('');
+  const [insight, setInsight] = useState(null);
   const [insightRun, setInsightRun] = useState(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [nano, setNano] = useState('checking…');
   const [online, setOnline] = useState(navigator.onLine);
+  const [quick, setQuick] = useState('');
+  const [quickRun, setQuickRun] = useState(null);
+  const [allowFallback, setAllowFallback] = useState(false);
+  const [ledger, setLedger] = useState([]);
+  const log = (e) => setLedger((l) => [{ t: new Date().toLocaleTimeString(), ...e }, ...l].slice(0, 20));
 
   useEffect(() => {
     const on = () => setOnline(true);
@@ -66,7 +71,7 @@ export default function App() {
     localStorage.setItem(STORE_KEY, JSON.stringify(list));
   };
 
-  const switchMode = (m) => { setMode(m); setPatterns(''); setInsight(''); setPatternsRun(null); setInsightRun(null); setError(''); };
+  const switchMode = (m) => { setMode(m); setPatterns(''); setInsight(null); setPatternsRun(null); setInsightRun(null); setError(''); };
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const addEntry = (e) => {
@@ -83,23 +88,59 @@ export default function App() {
     setForm({ amount: '', category: '', note: '', symptom: '', severity: 5 });
   };
 
+  const addParsed = (parsed, note) => {
+    save([{ id: Date.now(), type: mode, date: daysAgo(0), note, ...parsed }, ...entries]);
+  };
+
+  // Free text is parsed by Nano only (ONLY_ON_DEVICE). It is never sent to the cloud, even if
+  // the cloud-fallback switch is on, because it can contain names and exact figures.
+  const quickLog = async (e) => {
+    e.preventDefault();
+    const text = quick.trim();
+    if (!text) return;
+    setBusy('quick'); setError('');
+    const start = performance.now();
+    const shape = mode === 'finance' ? '{"amount": number, "category": string}' : '{"symptom": string, "severity": integer 1-10}';
+    let parsed = null, source = 'rules';
+    try {
+      if (!onDeviceModel) throw new Error('not configured');
+      const r = await onDeviceModel.generateContent(`Extract one ${mode} log entry from the text. Reply with only JSON shaped like ${shape}.\n\nText: ${text}`);
+      parsed = coerceEntry(r.response.text(), mode);
+      if (parsed) source = r.response.inferenceSource || 'on_device';
+    } catch {}
+    if (!parsed) { parsed = parseQuickLog(text, mode); source = 'rules'; }
+    if (!parsed) { setError('Could not find the details. Try "42 coffee" or "headache 6/10".'); setBusy(''); return; }
+    addParsed(parsed, text);
+    setQuick('');
+    const ms = Math.round(performance.now() - start);
+    setQuickRun({ source, ms });
+    log({ where: source === 'rules' ? 'rules' : 'on_device', what: `Parsed ${text.length} chars of free text`, sent: 0 });
+    setBusy('');
+  };
+
   const current = useMemo(() => entries.filter((x) => x.type === mode), [entries, mode]);
   const summary = useMemo(() => summarize(entries, mode), [entries, mode]);
+  const week = useMemo(() => weekSeries(entries, mode), [entries, mode]);
+  const weekMax = Math.max(1, ...week.map((d) => d.value));
   const totalSpend = current.reduce((s, x) => s + (x.amount || 0), 0);
 
   const extractPatterns = async () => {
-    setBusy('extract'); setError(''); setInsight(''); setInsightRun(null);
+    setBusy('extract'); setError(''); setInsight(null); setInsightRun(null);
     const start = performance.now();
     const prompt = `Below is an anonymized aggregate of a person's private ${mode} log. Write 3-4 short bullet points describing the high-level patterns. Do not invent numbers.\n\n${JSON.stringify(summary)}`;
     try {
-      if (!onDeviceModel) throw new Error('Firebase not configured');
-      const result = await onDeviceModel.generateContent(prompt);
+      const model = allowFallback ? hybridModel : onDeviceModel;
+      if (!model) throw new Error('Firebase not configured');
+      const result = await model.generateContent(prompt);
+      const source = result.response.inferenceSource || 'on_device';
       setPatterns(result.response.text().trim());
-      setPatternsRun({ source: result.response.inferenceSource || 'on_device', ms: Math.round(performance.now() - start) });
+      setPatternsRun({ source, ms: Math.round(performance.now() - start) });
+      log({ where: source, what: 'Summarized category shares', sent: source === 'in_cloud' ? new Blob([prompt]).size : 0 });
     } catch (err) {
       setPatterns(localPatterns(summary));
       setPatternsRun({ source: 'rules', ms: Math.round(performance.now() - start) });
-      setError('Nano unavailable. Showing local rules.');
+      setError(allowFallback ? 'No model available. Showing local rules.' : 'Nano unavailable. Showing local rules. (Optional: allow cloud fallback for the coarse summary.)');
+      log({ where: 'rules', what: 'Summarized category shares', sent: 0 });
     }
     setBusy('');
   };
@@ -110,9 +151,14 @@ export default function App() {
     const start = performance.now();
     try {
       if (!cloudModel) throw new Error('Firebase not configured');
-      const result = await cloudModel.generateContent(`Using only these anonymized ${mode} patterns, give 3 practical insights as short bullets.\n\n${outbound}`);
-      setInsight(result.response.text().trim());
+      const prompt = `You are a careful ${mode === 'finance' ? 'personal finance' : 'wellness'} coach. Using only these anonymized ${mode} patterns, return a one-line headline, exactly 3 insights (title, detail, one concrete action for this week) and 2 questions the user could ask ${mode === 'finance' ? 'a financial advisor' : 'a doctor'}. Do not diagnose or give medical or investment advice.\n\n${outbound}`;
+      const result = await cloudModel.generateContent(prompt);
+      const raw = result.response.text().trim();
+      let data = null;
+      try { data = JSON.parse(raw); } catch {}
+      setInsight(data && Array.isArray(data.insights) ? data : raw);
       setInsightRun({ source: result.response.inferenceSource || 'in_cloud', ms: Math.round(performance.now() - start) });
+      log({ where: 'in_cloud', what: 'Reviewed patterns, redacted', sent: new Blob([prompt]).size });
     } catch (err) {
       setError(`Cloud failed: ${err.message || err}`);
     }
@@ -125,7 +171,7 @@ export default function App() {
     a.click(); URL.revokeObjectURL(url);
   };
 
-  const clearAll = () => { if (window.confirm('Delete all local data?')) { save([]); setPatterns(''); setInsight(''); } };
+  const clearAll = () => { if (window.confirm('Delete all local data?')) { save([]); setPatterns(''); setInsight(null); } };
 
   return (
     <div className="app">
@@ -175,6 +221,30 @@ export default function App() {
           </div>
         </div>
 
+        <div className="add-card chart">
+          <div className="section-title">Last 7 days · {mode === 'finance' ? 'spend' : 'symptom severity'} (local only)</div>
+          <div className="spark">
+            {week.map((d, i) => (
+              <div key={i} className="spark-col" title={`${d.label}: ${d.value}`}>
+                <div className="spark-bar" style={{ height: Math.max(3, (d.value / weekMax) * 70) + 'px' }} />
+                <span>{d.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <form className="add-card quick" onSubmit={quickLog}>
+          <h3>Quick log <span className="pill">{nano === 'available' ? 'Parsed by Nano on-device' : 'Parsed locally'}</span></h3>
+          <div className="form-row">
+            <input
+              placeholder={mode === 'finance' ? 'e.g. spent 42 on coffee with Sam' : 'e.g. headache 6/10 after a long meeting'}
+              value={quick} onChange={(e) => setQuick(e.target.value)} />
+            <button type="submit" className="btn primary" disabled={!!busy}>{busy === 'quick' ? 'Parsing…' : 'Log it'}</button>
+          </div>
+          <div className="hint">Your sentence is parsed on this device and never sent anywhere.
+            {quickRun && <span className="pill small">{SOURCE_LABEL[quickRun.source]} · {quickRun.ms}ms</span>}</div>
+        </form>
+
         <form className="add-card" onSubmit={addEntry}>
           <h3>Add {mode === 'finance' ? 'expense' : 'note'}</h3>
           <div className="form-row">
@@ -211,6 +281,10 @@ export default function App() {
             <div>
               <h3>Extract patterns on-device</h3>
               <p>Gemini Nano reads only category shares. No notes or exact amounts leave the browser.</p>
+              <label className="toggle">
+                <input type="checkbox" checked={allowFallback} onChange={(e) => setAllowFallback(e.target.checked)} />
+                <span>If Gemini Nano isn't available, let the cloud summarize this coarse aggregate (Firebase hybrid mode). Off by default.</span>
+              </label>
               <button className="btn primary" onClick={extractPatterns} disabled={!!busy || !current.length}>
                 {busy === 'extract' ? 'Working…' : 'Extract patterns'}
               </button>
@@ -246,11 +320,45 @@ export default function App() {
                     <span>Insights</span>
                     {insightRun && <span className="pill cloud">{SOURCE_LABEL[insightRun.source] || insightRun.source} · {insightRun.ms}ms</span>}
                   </div>
-                  <div className="insight-text">{insight}</div>
+                  {typeof insight === 'string' ? <div className="insight-text">{insight}</div> : (
+                    <div>
+                      {insight.headline && <div className="headline">{insight.headline}</div>}
+                      <div className="cards">
+                        {insight.insights.map((it, i) => (
+                          <div key={i} className="icard">
+                            <b>{it.title}</b>
+                            <p>{it.detail}</p>
+                            <div className="action">This week: {it.action}</div>
+                          </div>
+                        ))}
+                      </div>
+                      {insight.questions?.length > 0 && (
+                        <div className="qs"><b>Questions to bring to {mode === 'finance' ? 'an advisor' : 'a doctor'}</b>
+                          <ul>{insight.questions.map((q, i) => <li key={i}>{q}</li>)}</ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
           </div>
+        </div>
+
+        <div className="add-card ledger">
+          <div className="section-title">Privacy ledger (this session)</div>
+          <div className="ledger-totals">
+            <div><b>{entries.length}</b><span>entries stored on this device</span></div>
+            <div><b>{ledger.filter((l) => l.where === 'on_device').length}</b><span>on-device Nano calls</span></div>
+            <div><b>{ledger.filter((l) => l.where === 'in_cloud').length}</b><span>cloud calls</span></div>
+            <div><b>{ledger.reduce((s, l) => s + l.sent, 0)} B</b><span>total sent to cloud</span></div>
+          </div>
+          {ledger.length === 0 ? <div className="muted">No AI calls yet.</div> : ledger.map((l, i) => (
+            <div key={i} className="row-item">
+              <span>{l.t}</span><span>{l.what}</span>
+              <span className={`pill ${l.where === 'in_cloud' ? 'cloud' : ''}`}>{SOURCE_LABEL[l.where] || l.where} · {l.sent} B sent</span>
+            </div>
+          ))}
         </div>
 
         <div className="actions">

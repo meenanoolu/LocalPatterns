@@ -11,9 +11,18 @@ Raw entries stay in your browser (`localStorage`). Gemini Nano, running inside C
 | 1. Extract patterns | On-device (Gemini Nano) | `ONLY_ON_DEVICE` | Category groups and rounded shares. No notes, no exact amounts, no free-text names. |
 | 2. Insights | Cloud (Gemini) | `ONLY_IN_CLOUD` | Only the pattern text you reviewed, with emails, numbers and amounts redacted. |
 
+| Quick log | On-device (Gemini Nano) | `ONLY_ON_DEVICE` | Your free-text sentence, e.g. "spent 42 on coffee with Sam". Never sent to the cloud. Local rules parse it if Nano is missing. |
+| 1b. Optional fallback | Nano, else cloud | `PREFER_ON_DEVICE` | Same coarse aggregate as step 1. Off by default; you switch it on. |
+
+- Cloud insights come back as structured JSON (`responseSchema`) and render as action cards plus questions for a doctor or advisor.
+- A privacy ledger lists every AI call, where it ran, and the bytes sent to the cloud.
 - Step 1 never falls back to the cloud. If Nano is unavailable, deterministic local rules produce the patterns instead, so the app works in any browser and offline.
 - Every result shows its `inferenceSource` badge and latency. Step 2 shows the exact payload and byte size before you send.
 - Installable PWA with an offline service worker. Export or delete all data at any time.
+
+## What was built during the submission period
+
+LocalPatterns existed before the hackathon as a basic logger with a two-step flow. New work: free-text quick log parsed by Nano, opt-in `PREFER_ON_DEVICE` fallback, schema-constrained cloud insights rendered as cards, a 7-day chart, and the privacy ledger.
 
 ## Setup
 
