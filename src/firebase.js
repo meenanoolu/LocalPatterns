@@ -3,12 +3,13 @@ import { getAI, getGenerativeModel, GoogleAIBackend, InferenceMode } from "fireb
 
 // TODO: Replace with your Firebase config
 const firebaseConfig = {
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_PROJECT.firebaseapp.com",
-  projectId: "YOUR_PROJECT_ID",
-  storageBucket: "YOUR_PROJECT.appspot.com",
-  messagingSenderId: "YOUR_SENDER_ID",
-  appId: "YOUR_APP_ID"
+  apiKey: "AIzaSyAndFczoENBAkO9FQLYneurXLlfD3Qh7jo",
+  authDomain: "local-patterns.firebaseapp.com",
+  projectId: "local-patterns",
+  storageBucket: "local-patterns.firebasestorage.app",
+  messagingSenderId: "213000714572",
+  appId: "1:213000714572:web:efc736b64b4d9efc8a37e9",
+  measurementId: "G-MH3GHK174T"
 };
 
 const app = initializeApp(firebaseConfig);
