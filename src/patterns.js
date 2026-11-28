@@ -89,3 +89,51 @@ export function redact(text) {
     .replace(/[$€£]\s?\d[\d,.]*/g, '[amount]')
     .replace(/\b\d{4,}\b/g, '[number]');
 }
+
+/** Rule-based parser for the quick-log box. Used when Nano is unavailable. Never uses the network. */
+export function parseQuickLog(text, mode) {
+  const t = text.trim();
+  if (!t) return null;
+  if (mode === 'finance') {
+    const m = t.match(/[$€£]?\s?(\d+(?:[.,]\d{1,2})?)/);
+    if (!m) return null;
+    const amount = Number(m[1].replace(',', '.'));
+    const words = t.replace(m[0], ' ').split(/\b(?:with|and|after|before|because|from)\b/i)[0].replace(/\b(spent|paid|on|for|at|the|a|an|bought|got)\b/gi, ' ').trim().split(/\s+/).filter(Boolean);
+    return amount > 0 ? { amount, category: words.slice(0, 2).join(' ') || 'Other' } : null;
+  }
+  const sev = t.match(/(\d{1,2})\s*\/\s*10/) || t.match(/severity\s*:?\s*(\d{1,2})/i);
+  const symptom = t.split(/\b(?:with|and|after|before|because|from)\b/i)[0].replace(/(\d{1,2})\s*\/\s*10/, ' ').replace(/severity\s*:?\s*\d{1,2}/i, ' ').replace(/[.,;]+/g, ' ').trim().split(/\s+/).slice(0, 4).join(' ');
+  return symptom ? { symptom, severity: Math.min(10, Math.max(1, Number(sev?.[1]) || 5)) } : null;
+}
+
+/** Pull the first JSON object out of a model reply and validate it for the given mode. */
+export function coerceEntry(reply, mode) {
+  const m = reply.match(/\{[\s\S]*?\}/);
+  if (!m) return null;
+  try {
+    const o = JSON.parse(m[0]);
+    if (mode === 'finance') {
+      const amount = Number(o.amount);
+      return amount > 0 ? { amount, category: String(o.category || 'Other').slice(0, 40) } : null;
+    }
+    const symptom = String(o.symptom || '').trim().slice(0, 40);
+    return symptom ? { symptom, severity: Math.min(10, Math.max(1, Math.round(Number(o.severity) || 5))) } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Last 7 days as [{label, value}] for the activity chart (amount for finance, count for health). */
+export function weekSeries(entries, mode) {
+  const out = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(Date.now() - i * 864e5);
+    const key = d.toISOString().slice(0, 10);
+    const rows = entries.filter((e) => e.type === mode && e.date === key);
+    out.push({
+      label: d.toLocaleDateString(undefined, { weekday: 'short' }),
+      value: mode === 'finance' ? rows.reduce((s, e) => s + (e.amount || 0), 0) : rows.reduce((s, e) => s + (e.severity || 0), 0),
+    });
+  }
+  return out;
+}

@@ -1,6 +1,6 @@
 import { initializeApp } from "firebase/app";
 import { initializeAppCheck, ReCaptchaV3Provider } from "firebase/app-check";
-import { getAI, getGenerativeModel, GoogleAIBackend, InferenceMode } from "firebase/ai";
+import { getAI, getGenerativeModel, GoogleAIBackend, InferenceMode, Schema } from "firebase/ai";
 
 // Config comes from build-time env vars (see .env.example). Firebase web config values are
 // identifiers, not secrets, but keeping them out of source lets each deploy use its own
@@ -22,6 +22,20 @@ export const firebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfi
 export let appCheckMode = 'off';
 export let onDeviceModel = null;
 export let cloudModel = null;
+export let hybridModel = null;
+
+// Structured output for the cloud step so the UI can render cards instead of a text blob.
+export const insightSchema = Schema.object({
+  properties: {
+    headline: Schema.string(),
+    insights: Schema.array({
+      items: Schema.object({
+        properties: { title: Schema.string(), detail: Schema.string(), action: Schema.string() },
+      }),
+    }),
+    questions: Schema.array({ items: Schema.string() }),
+  },
+});
 
 if (firebaseConfigured) {
   const app = initializeApp(firebaseConfig);
@@ -48,8 +62,19 @@ if (firebaseConfigured) {
   onDeviceModel = getGenerativeModel(ai, { mode: InferenceMode.ONLY_ON_DEVICE });
 
   // Step 2: only the user-reviewed, anonymized patterns go to the cloud model.
+  const cloudName = env.VITE_CLOUD_MODEL || "gemini-2.5-flash";
   cloudModel = getGenerativeModel(ai, {
     mode: InferenceMode.ONLY_IN_CLOUD,
-    inCloudParams: { model: env.VITE_CLOUD_MODEL || "gemini-2.5-flash" },
+    inCloudParams: {
+      model: cloudName,
+      generationConfig: { responseMimeType: "application/json", responseSchema: insightSchema },
+    },
+  });
+
+  // Opt-in only: the same coarse aggregate as step 1, but allowed to fall back to the cloud when
+  // Gemini Nano is missing. This is the SDK's hybrid mode; the user must switch it on.
+  hybridModel = getGenerativeModel(ai, {
+    mode: InferenceMode.PREFER_ON_DEVICE,
+    inCloudParams: { model: cloudName },
   });
 }
