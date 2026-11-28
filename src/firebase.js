@@ -1,12 +1,7 @@
-// Import the functions you need from the SDKs you need
 import { initializeApp } from "firebase/app";
 import { getAI, getGenerativeModel, GoogleAIBackend, InferenceMode } from "firebase/ai";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
 
-// TODO: Add SDKs for Firebase products that you want to use
-// https://firebase.google.com/docs/web/setup#available-libraries
-
-// Your web app's Firebase configuration
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
 const firebaseConfig = {
   apiKey: "AIzaSyAndFczoENBAkO9FQLYneurXLlfD3Qh7jo",
   authDomain: "local-patterns.firebaseapp.com",
@@ -17,8 +12,18 @@ const firebaseConfig = {
   measurementId: "G-MH3GHK174T"
 };
 
-// Initialize Firebase
 const app = initializeApp(firebaseConfig);
+
+// App Check — enables debug token printing in local development
+if (typeof window !== "undefined") {
+  // For local testing: set self.FIREBASE_APPCHECK_DEBUG_TOKEN = true in console, then refresh
+  // The debug token will be printed in the console
+  initializeAppCheck(app, {
+    provider: new ReCaptchaEnterpriseProvider("6Lc_placeholder"), // replace with real key later if needed
+    isTokenAutoRefreshEnabled: true
+  });
+}
+
 export const ai = getAI(app, { backend: new GoogleAIBackend() });
 
 export const onDeviceModel = getGenerativeModel(ai, {
