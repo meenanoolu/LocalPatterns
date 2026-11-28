@@ -1,7 +1,11 @@
+// Import the functions you need from the SDKs you need
 import { initializeApp } from "firebase/app";
-import { getAI, getGenerativeModel, GoogleAIBackend, InferenceMode } from "firebase/ai";
+import { getAnalytics } from "firebase/analytics";
+// TODO: Add SDKs for Firebase products that you want to use
+// https://firebase.google.com/docs/web/setup#available-libraries
 
-// TODO: Replace with your Firebase config
+// Your web app's Firebase configuration
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
 const firebaseConfig = {
   apiKey: "AIzaSyAndFczoENBAkO9FQLYneurXLlfD3Qh7jo",
   authDomain: "local-patterns.firebaseapp.com",
@@ -12,14 +16,6 @@ const firebaseConfig = {
   measurementId: "G-MH3GHK174T"
 };
 
+// Initialize Firebase
 const app = initializeApp(firebaseConfig);
-export const ai = getAI(app, { backend: new GoogleAIBackend() });
-
-export const onDeviceModel = getGenerativeModel(ai, {
-  mode: InferenceMode.ONLY_ON_DEVICE,
-});
-
-export const cloudModel = getGenerativeModel(ai, {
-  mode: InferenceMode.ONLY_IN_CLOUD,
-  inCloudParams: { model: "gemini-2.5-flash" }
-});
+const analytics = getAnalytics(app);
