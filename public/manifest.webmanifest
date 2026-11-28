@@ -1,0 +1,12 @@
+{
+  "name": "LocalPatterns",
+  "short_name": "LocalPatterns",
+  "description": "Private health and finance logger. Raw data stays on-device; only anonymized patterns reach the cloud.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0c0e14",
+  "theme_color": "#0c0e14",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

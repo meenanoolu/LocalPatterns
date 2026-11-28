@@ -1,18 +1,39 @@
 # LocalPatterns
 
-Privacy-first personal health and finance logger.
+Privacy-first personal health and finance logger, built for the #BuildHybridAI 2026 hackathon (Web/Chrome).
 
-Raw entries stay only in your browser (localStorage). On-device Gemini Nano extracts anonymized patterns. Only those patterns are sent to the cloud for deeper insights via Firebase AI Logic.
+Raw entries stay in your browser (`localStorage`). Gemini Nano, running inside Chrome, turns a coarse aggregate of the log into patterns. You review and edit those patterns, and only then does the app send them to a cloud Gemini model through Firebase AI Logic for general insights.
+
+## How the hybrid works
+
+| Step | Where | Firebase AI Logic mode | Sees |
+|------|-------|------------------------|------|
+| 1. Extract patterns | On-device (Gemini Nano) | `ONLY_ON_DEVICE` | Category groups and rounded shares. No notes, no exact amounts, no free-text names. |
+| 2. Insights | Cloud (Gemini) | `ONLY_IN_CLOUD` | Only the pattern text you reviewed, with emails, numbers and amounts redacted. |
+
+- Step 1 never falls back to the cloud. If Nano is unavailable, deterministic local rules produce the patterns instead, so the app works in any browser and offline.
+- Every result shows its `inferenceSource` badge and latency. Step 2 shows the exact payload and byte size before you send.
+- Installable PWA with an offline service worker. Export or delete all data at any time.
 
 ## Setup
 
-1. Create a Firebase project and enable AI Logic + App Check
-2. Paste your config into `src/firebase.js`
-3. ```bash
+1. Create a Firebase project, add a Web app, and enable **AI Logic** (Gemini Developer API) and **App Check**.
+2. `cp .env.example .env` and fill in the values. `.env` is git-ignored.
+3. For local dev set `VITE_APPCHECK_DEBUG=true`, run the app, and register the debug token printed in the console under App Check > Manage debug tokens. For production set `VITE_RECAPTCHA_V3_SITE_KEY`.
+4. Install and run:
+   ```bash
    npm install
    npm run dev
    ```
-4. Enable Gemini Nano: `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input` → Enabled → restart Chrome
+5. Enable Gemini Nano in Chrome 139+ desktop: `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input` set to Enabled, restart Chrome.
+
+## API key hygiene
+
+Firebase web API keys identify your project and ship to every browser, so they are not secret in the usual sense. Restrict them so a scraped key is useless:
+
+- In Google Cloud Console > APIs & Services > Credentials, restrict the key to your site's HTTP referrers (including `localhost` for dev) and to the APIs you use.
+- Enforce App Check on AI Logic so requests need a valid attestation.
+- Keep values in `.env` (never committed) and rotate the key if it was ever committed.
 
 ## Deploy
 
@@ -20,9 +41,3 @@ Raw entries stay only in your browser (localStorage). On-device Gemini Nano extr
 npm run build
 firebase deploy --only hosting
 ```
-
-## How the hybrid works
-
-- **ONLY_ON_DEVICE**: pattern extraction from your private log
-- **ONLY_IN_CLOUD**: insights generated only from the anonymized patterns
-- `inferenceSource` is shown on every result
