@@ -34,6 +34,15 @@ const SOURCE_LABEL = {
   rules: 'Local rules',
 };
 
+const NANO_LABEL = {
+  available: 'available',
+  downloadable: 'downloadable (click Extract to start)',
+  downloading: 'downloading…',
+  unavailable: 'unavailable',
+  'not supported': 'not supported in this browser',
+  'checking…': 'checking…',
+};
+
 export default function App() {
   const [mode, setMode] = useState('finance');
   const [entries, setEntries] = useState(loadEntries);
@@ -92,8 +101,6 @@ export default function App() {
     save([{ id: Date.now(), type: mode, date: daysAgo(0), note, ...parsed }, ...entries]);
   };
 
-  // Free text is parsed by Nano only (ONLY_ON_DEVICE). It is never sent to the cloud, even if
-  // the cloud-fallback switch is on, because it can contain names and exact figures.
   const quickLog = async (e) => {
     e.preventDefault();
     const text = quick.trim();
@@ -172,22 +179,30 @@ export default function App() {
   };
 
   const clearAll = () => { if (window.confirm('Delete all local data?')) { save([]); setPatterns(''); setInsight(null); } };
+  const resetDemo = () => { if (window.confirm('Reset to sample demo data?')) { save(SAMPLES); setPatterns(''); setInsight(null); } };
+
+  const nanoText = NANO_LABEL[nano] || nano;
 
   return (
     <div className="app">
       <aside className="sidebar">
         <div className="logo">LocalPatterns</div>
-        <nav>
+        <nav aria-label="Mode">
           <button className={mode === 'finance' ? 'active' : ''} onClick={() => switchMode('finance')}>Finance</button>
           <button className={mode === 'health' ? 'active' : ''} onClick={() => switchMode('health')}>Health</button>
         </nav>
         <div className="side-meta">
-          <div><span className={`dot ${nano === 'available' ? 'ok' : ''}`} /> Nano {nano}</div>
+          <div><span className={`dot ${nano === 'available' ? 'ok' : ''}`} /> Nano {nanoText}</div>
           <div><span className={`dot ${online ? 'ok' : ''}`} /> {online ? 'Online' : 'Offline'}</div>
         </div>
       </aside>
 
       <main className="main">
+        <div className="mobile-nav" role="tablist" aria-label="Mode">
+          <button className={mode === 'finance' ? 'active' : ''} onClick={() => switchMode('finance')}>Finance</button>
+          <button className={mode === 'health' ? 'active' : ''} onClick={() => switchMode('health')}>Health</button>
+        </div>
+
         <header className="topbar">
           <div>
             <h1>{mode === 'finance' ? 'Private Finance' : 'Private Health'}</h1>
@@ -195,10 +210,11 @@ export default function App() {
           </div>
           <div className="chips">
             <span className="chip">{appCheckMode === 'debug' ? 'App Check · Debug' : 'App Check · ' + appCheckMode}</span>
+            <span className="chip">Nano: {nanoText}</span>
           </div>
         </header>
 
-        {!firebaseConfigured && <div className="banner">Add your Firebase config in .env to enable AI features.</div>}
+        {!firebaseConfigured && <div className="banner" role="alert">Add your Firebase config in .env to enable AI features.</div>}
 
         <div className="stats">
           <div className="stat-card">
@@ -223,7 +239,7 @@ export default function App() {
 
         <div className="add-card chart">
           <div className="section-title">Last 7 days · {mode === 'finance' ? 'spend' : 'symptom severity'} (local only)</div>
-          <div className="spark">
+          <div className="spark" role="img" aria-label="7 day chart">
             {week.map((d, i) => (
               <div key={i} className="spark-col" title={`${d.label}: ${d.value}`}>
                 <div className="spark-bar" style={{ height: Math.max(3, (d.value / weekMax) * 70) + 'px' }} />
@@ -236,7 +252,7 @@ export default function App() {
         <form className="add-card quick" onSubmit={quickLog}>
           <h3>Quick log <span className="pill">{nano === 'available' ? 'Parsed by Nano on-device' : 'Parsed locally'}</span></h3>
           <div className="form-row">
-            <input
+            <input aria-label="Quick log text"
               placeholder={mode === 'finance' ? 'e.g. spent 42 on coffee with Sam' : 'e.g. headache 6/10 after a long meeting'}
               value={quick} onChange={(e) => setQuick(e.target.value)} />
             <button type="submit" className="btn primary" disabled={!!busy}>{busy === 'quick' ? 'Parsing…' : 'Log it'}</button>
@@ -250,16 +266,16 @@ export default function App() {
           <div className="form-row">
             {mode === 'finance' ? (
               <>
-                <input placeholder="Amount" type="number" value={form.amount} onChange={set('amount')} />
-                <input placeholder="Category" value={form.category} onChange={set('category')} />
+                <input aria-label="Amount" placeholder="Amount" type="number" value={form.amount} onChange={set('amount')} />
+                <input aria-label="Category" placeholder="Category" value={form.category} onChange={set('category')} />
               </>
             ) : (
               <>
-                <input placeholder="Symptom" value={form.symptom} onChange={set('symptom')} />
-                <label>Severity {form.severity}<input type="range" min="1" max="10" value={form.severity} onChange={set('severity')} /></label>
+                <input aria-label="Symptom" placeholder="Symptom" value={form.symptom} onChange={set('symptom')} />
+                <label>Severity {form.severity}<input aria-label="Severity" type="range" min="1" max="10" value={form.severity} onChange={set('severity')} /></label>
               </>
             )}
-            <input placeholder="Note (stays local)" value={form.note} onChange={set('note')} />
+            <input aria-label="Note" placeholder="Note (stays local)" value={form.note} onChange={set('note')} />
             <button type="submit" className="btn primary">Save locally</button>
           </div>
         </form>
@@ -270,7 +286,7 @@ export default function App() {
             <div key={x.id} className="row-item">
               <span>{x.date}</span>
               <span>{mode === 'finance' ? `$${x.amount} · ${x.category}` : `${x.symptom} · ${x.severity}/10`}</span>
-              <button onClick={() => save(entries.filter(y => y.id !== x.id))}>✕</button>
+              <button aria-label="Delete entry" onClick={() => save(entries.filter(y => y.id !== x.id))}>✕</button>
             </div>
           ))}
         </div>
@@ -288,14 +304,14 @@ export default function App() {
               <button className="btn primary" onClick={extractPatterns} disabled={!!busy || !current.length}>
                 {busy === 'extract' ? 'Working…' : 'Extract patterns'}
               </button>
-              {error && <div className="banner warn">{error}</div>}
+              {error && <div className="banner warn" role="status">{error}</div>}
               {patterns && (
                 <div className="result">
                   <div className="result-head">
                     <span>Review before sharing</span>
                     {patternsRun && <span className="pill">{SOURCE_LABEL[patternsRun.source] || patternsRun.source} · {patternsRun.ms}ms</span>}
                   </div>
-                  <textarea value={patterns} onChange={e => setPatterns(e.target.value)} rows={5} />
+                  <textarea aria-label="Patterns to review" value={patterns} onChange={e => setPatterns(e.target.value)} rows={5} />
                 </div>
               )}
             </div>
@@ -362,9 +378,12 @@ export default function App() {
         </div>
 
         <div className="actions">
+          <button className="btn" onClick={resetDemo}>Reset demo data</button>
           <button className="btn" onClick={exportData}>Export</button>
           <button className="btn danger" onClick={clearAll}>Clear local data</button>
         </div>
+
+        <p className="disclaimer">Not medical or financial advice. Raw data stays in this browser. Only reviewed, redacted patterns are sent to the cloud.</p>
       </main>
     </div>
   );
