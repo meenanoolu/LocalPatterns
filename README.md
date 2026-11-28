@@ -20,10 +20,6 @@ Raw entries stay in your browser (`localStorage`). Gemini Nano, running inside C
 - Every result shows its `inferenceSource` badge and latency. Step 2 shows the exact payload and byte size before you send.
 - Installable PWA with an offline service worker. Export or delete all data at any time.
 
-## What was built during the submission period
-
-LocalPatterns existed before the hackathon as a basic logger with a two-step flow. New work: free-text quick log parsed by Nano, opt-in `PREFER_ON_DEVICE` fallback, schema-constrained cloud insights rendered as cards, a 7-day chart, and the privacy ledger.
-
 ## Setup
 
 1. Create a Firebase project, add a Web app, and enable **AI Logic** (Gemini Developer API) and **App Check**.
