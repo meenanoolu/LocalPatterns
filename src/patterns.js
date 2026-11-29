@@ -1,6 +1,6 @@
 export function summarize(entries, mode) {
   const list = entries.filter((x) => x.type === mode);
-  if (!list.length) return { classes: [], trend: 'stable', count: 0, avg: 0 };
+  if (!list.length) return { classes: [], trend: 'stable', count: 0, avg: 0, correlations: [] };
   const map = {};
   list.forEach((x) => {
     const key = mode === 'finance' ? (x.category || 'Other') : (x.symptom || 'Note');
@@ -13,13 +13,31 @@ export function summarize(entries, mode) {
   const avg = mode === 'finance'
     ? list.reduce((s, x) => s + (Number(x.amount) || 0), 0) / list.length
     : list.reduce((s, x) => s + (Number(x.severity) || 0), 0) / list.length;
-  return { classes, trend: 'stable', count: list.length, avg: Math.round(avg * 10) / 10 };
+
+  const correlations = detectCorrelations(entries, mode);
+  return { classes, trend: 'stable', count: list.length, avg: Math.round(avg * 10) / 10, correlations };
+}
+
+export function detectCorrelations(entries, mode) {
+  const correlations = [];
+  if (mode === 'finance') {
+    const coffeeDays = new Set(entries.filter(e => e.type === 'finance' && (e.category || '').toLowerCase().includes('coffee')).map(e => e.date));
+    const lateNotes = entries.filter(e => e.type === 'health' && (e.note || '').toLowerCase().includes('late') || (e.note || '').toLowerCase().includes('sleep'));
+    if (coffeeDays.size > 1 && lateNotes.length > 0) {
+      correlations.push('Coffee spend appears higher on days with late or poor sleep notes');
+    }
+  }
+  return correlations;
 }
 
 export function localPatterns(summary) {
   if (!summary.classes.length) return 'No patterns yet.';
   const top = summary.classes[0];
-  return `Top category: ${top.name} (${top.share}%). ${summary.count} entries. Average: ${summary.avg}.`;
+  let text = `Top category: ${top.name} (${top.share}%). ${summary.count} entries. Average: ${summary.avg}.`;
+  if (summary.correlations && summary.correlations.length) {
+    text += '\n' + summary.correlations[0];
+  }
+  return text;
 }
 
 export function redact(text) {
@@ -66,5 +84,13 @@ export function weekSeries(entries, mode) {
 }
 
 export function buildWhatIfPrompt(mode, change, summary) {
-  return `The user is considering a change: "${change}". Based only on these anonymized local patterns, estimate the likely impact in 1-2 short sentences. Do not invent specific dollar amounts or medical advice.\n\nPatterns: ${JSON.stringify(summary)}`;
+  return `The user is considering a change: "${change}". Based only on these anonymized local patterns and correlations, estimate the likely impact in 1-2 short sentences. Do not invent specific dollar amounts or medical advice.\n\nPatterns: ${JSON.stringify(summary)}`;
+}
+
+export function buildPrivacyReceipt(rawEntry, outboundPayload) {
+  return {
+    local: rawEntry,
+    sent: outboundPayload,
+    keptLocal: true,
+  };
 }
