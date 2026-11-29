@@ -62,7 +62,7 @@ const NANO_LABEL = {
   'checking…': 'checking',
 };
 
-const LEAK_RE = /\$\d+|\b\d+\.\d{2}\b|\b\d{1,2}\/\d{1,2}\b|starbucks|uber|headache|anxiety/gi;
+const LEAK_RE = /\$\d+|\b\d+\.\d{2}\b|\b[A-Z][a-z]+\b|starbucks|uber|headache|anxiety/gi;
 
 export default function App() {
   const [view, setView] = useState('home');
@@ -156,7 +156,7 @@ export default function App() {
   const pinExperiment = () => {
     if (!insight || typeof insight !== 'object') return;
     const exp = {
-      title: insight.headline || '7-day experiment',
+      title: insight.experiment || insight.headline || '7-day experiment',
       actions: (insight.insights || []).slice(0, 3).map(i => i.action || i.title),
       start: new Date().toISOString().slice(0, 10),
       days: 7,
@@ -338,18 +338,18 @@ export default function App() {
   };
 
   const runCompare = async () => {
-    if (!patterns) return;
+    if (!outbound) return;
     setBusy('compare');
     setCompareResult(null);
     try {
-      const prompt = `Summarize these patterns in one short sentence: ${patterns}`;
+      const prompt = `Summarize these anonymized patterns in one short sentence: ${outbound}`;
       const local = onDeviceModel ? await onDeviceModel.generateContent(prompt) : null;
       const cloud = cloudModel ? await cloudModel.generateContent(prompt) : null;
       setCompareResult({
         local: local ? local.response.text().trim() : 'Unavailable',
         cloud: cloud ? cloud.response.text().trim() : 'Unavailable',
       });
-      log({ where: 'hybrid', what: 'Local vs cloud comparison', sent: new Blob([prompt]).size, payload: prompt });
+      log({ where: 'hybrid', what: 'Local vs cloud comparison (redacted)', sent: new Blob([prompt]).size, payload: outbound });
     } catch {
       setCompareResult({ local: 'Failed', cloud: 'Failed' });
     }
@@ -541,6 +541,13 @@ export default function App() {
               <div className="banner">Add your Firebase config in .env to enable AI features.</div>
             )}
 
+            <div className="card" style={{ marginBottom: 18 }}>
+              <label className="toggle">
+                <input type="checkbox" checked={allowFallback} onChange={(e) => setAllowFallback(e.target.checked)} />
+                <span>Allow cloud fallback when Nano is unavailable (PREFER_ON_DEVICE)</span>
+              </label>
+            </div>
+
             <div className="workspace-grid">
               <div className="stack">
                 <form className="card" onSubmit={quickLog}>
@@ -672,7 +679,21 @@ export default function App() {
                     )}
                     {insight && (
                       <div style={{ marginTop: 12 }}>
-                        <div style={{ fontSize: '0.9rem', whiteSpace: 'pre-wrap' }}>{typeof insight === 'string' ? insight : JSON.stringify(insight, null, 2)}</div>
+                        {typeof insight === 'string' ? (
+                          <div style={{ fontSize: '0.9rem', whiteSpace: 'pre-wrap' }}>{insight}</div>
+                        ) : (
+                          <div>
+                            {insight.headline && <div style={{ fontWeight: 700, marginBottom: 10 }}>{insight.headline}</div>}
+                            {(insight.insights || []).map((item, i) => (
+                              <div key={i} style={{ marginBottom: 12, padding: 12, background: 'rgba(255,255,255,0.5)', borderRadius: 10 }}>
+                                <div style={{ fontWeight: 600 }}>{item.title}</div>
+                                <div style={{ fontSize: '0.88rem', color: 'var(--ink-muted)', margin: '4px 0' }}>{item.detail}</div>
+                                {item.action && <div style={{ fontSize: '0.85rem', color: 'var(--teal)', fontWeight: 600 }}>{item.action}</div>}
+                              </div>
+                            ))}
+                            {insight.experiment && <div style={{ marginTop: 8, fontSize: '0.88rem' }}><b>Experiment:</b> {insight.experiment}</div>}
+                          </div>
+                        )}
                         {typeof insight === 'object' && (
                           <button className="btn" style={{ marginTop: 10 }} onClick={pinExperiment}>Pin 7-day experiment</button>
                         )}
