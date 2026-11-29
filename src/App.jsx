@@ -109,6 +109,7 @@ export default function App() {
     setPatternsRun(null);
     setInsightRun(null);
     setError('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -291,7 +292,7 @@ export default function App() {
         </header>
       </div>
 
-      <main className="main-container" key={view}>
+      <main className="main-container fade-in" key={view}>
         {view === 'home' && (
           <>
             <section className="hero">
