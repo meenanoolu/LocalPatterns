@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { onDeviceModel, cloudModel, hybridModel, firebaseConfigured } from './firebase';
+import { onDeviceModel, cloudModel, hybridModel, firebaseConfigured, cloudPromptVersion } from './firebase';
 import { summarize, localPatterns, redact, parseQuickLog, coerceEntry, weekSeries, buildWhatIfPrompt, STORY_ENTRIES } from './patterns';
 import ScrollStory from './ScrollStory';
 
@@ -659,7 +659,7 @@ export default function App() {
           </>
         )}
 
-        <div className="disclaimer">LocalPatterns · Privacy-first hybrid AI · #BuildHybridAI</div>
+        <div className="disclaimer">LocalPatterns · Privacy-first hybrid AI · App Check · Remote Config v{cloudPromptVersion} · #BuildHybridAI</div>
       </main>
     </div>
   );
