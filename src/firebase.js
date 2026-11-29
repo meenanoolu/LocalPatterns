@@ -33,6 +33,7 @@ export const insightSchema = Schema.object({
       }),
     }),
     questions: Schema.array({ items: Schema.string() }),
+    experiment: Schema.string(),
   },
 });
 

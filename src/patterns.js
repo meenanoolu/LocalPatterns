@@ -44,7 +44,8 @@ export function redact(text) {
   if (!text) return '';
   return text
     .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[email]')
-    .replace(/\$?\d+(?:\.\d+)?/g, '[amount]')
+    .replace(/\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*/g, '[name]')
+    .replace(/\$?\d+(?:\.\d+)?(?!%|\/)/g, '[amount]')
     .replace(/\b\d{4}\b/g, '[year]');
 }
 
