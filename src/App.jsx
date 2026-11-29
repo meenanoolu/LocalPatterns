@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { onDeviceModel, cloudModel, hybridModel, firebaseConfigured } from './firebase';
 import { summarize, localPatterns, redact, parseQuickLog, coerceEntry, weekSeries, buildWhatIfPrompt, STORY_ENTRIES } from './patterns';
 import ScrollStory from './ScrollStory';
@@ -78,6 +78,8 @@ export default function App() {
   const [whyResult, setWhyResult] = useState('');
   const [compareResult, setCompareResult] = useState(null);
   const [showDiff, setShowDiff] = useState(false);
+  const [listening, setListening] = useState(false);
+  const recognitionRef = useRef(null);
 
   const log = (e) => setLedger((l) => [{ t: new Date().toLocaleTimeString(), ...e }, ...l].slice(0, 20));
 
@@ -134,6 +136,26 @@ export default function App() {
 
   const scrub = () => {
     setPatterns(redact(patterns));
+  };
+
+  const startVoice = () => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setError('Voice input not supported in this browser.');
+      return;
+    }
+    const rec = new SpeechRecognition();
+    rec.lang = 'en-US';
+    rec.interimResults = false;
+    rec.onstart = () => setListening(true);
+    rec.onend = () => setListening(false);
+    rec.onerror = () => setListening(false);
+    rec.onresult = (e) => {
+      const text = e.results[0][0].transcript;
+      setQuick(text);
+    };
+    recognitionRef.current = rec;
+    rec.start();
   };
 
   const addEntry = (e) => {
@@ -494,6 +516,9 @@ export default function App() {
                       value={quick}
                       onChange={(e) => setQuick(e.target.value)}
                     />
+                    <button type="button" className={`btn mic ${listening ? 'listening' : ''}`} onClick={startVoice}>
+                      {listening ? 'Listening...' : 'Mic'}
+                    </button>
                     <button type="submit" className="btn primary" disabled={!!busy}>
                       {busy === 'quick' ? 'Parsing...' : 'Log it'}
                     </button>
