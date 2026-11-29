@@ -22,7 +22,7 @@ export function detectCorrelations(entries, mode) {
   const correlations = [];
   if (mode === 'finance') {
     const coffeeDays = new Set(entries.filter(e => e.type === 'finance' && (e.category || '').toLowerCase().includes('coffee')).map(e => e.date));
-    const lateNotes = entries.filter(e => e.type === 'health' && (e.note || '').toLowerCase().includes('late') || (e.note || '').toLowerCase().includes('sleep'));
+    const lateNotes = entries.filter(e => e.type === 'health' && ((e.note || '').toLowerCase().includes('late') || (e.note || '').toLowerCase().includes('sleep')));
     if (coffeeDays.size > 1 && lateNotes.length > 0) {
       correlations.push('Coffee spend appears higher on days with late or poor sleep notes');
     }
@@ -94,3 +94,12 @@ export function buildPrivacyReceipt(rawEntry, outboundPayload) {
     keptLocal: true,
   };
 }
+
+export const STORY_ENTRIES = [
+  { id: 101, type: 'finance', date: new Date(Date.now() - 1 * 864e5).toISOString().slice(0, 10), amount: 48, category: 'Coffee', note: 'Late night work' },
+  { id: 102, type: 'finance', date: new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10), amount: 36, category: 'Coffee', note: 'Poor sleep' },
+  { id: 103, type: 'finance', date: new Date(Date.now() - 4 * 864e5).toISOString().slice(0, 10), amount: 22, category: 'Coffee', note: '' },
+  { id: 104, type: 'health', date: new Date(Date.now() - 1 * 864e5).toISOString().slice(0, 10), symptom: 'Tired', severity: 7, note: 'Late night work' },
+  { id: 105, type: 'health', date: new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10), symptom: 'Headache', severity: 6, note: 'Poor sleep' },
+  { id: 106, type: 'health', date: new Date(Date.now() - 5 * 864e5).toISOString().slice(0, 10), symptom: 'Tired', severity: 4, note: '' },
+];
