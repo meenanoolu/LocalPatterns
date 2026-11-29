@@ -290,18 +290,18 @@ export default function App() {
         </header>
       </div>
 
-      <main className="main-container">
+      <main className="main-container" key={view}>
         {view === 'home' && (
           <>
             <section className="hero">
               <div className="eyebrow">Privacy-first hybrid AI</div>
-              <h1>Your health and finance log, kept strictly on your device.</h1>
+              <h1>Log health and spending. Keep every detail on this device.</h1>
               <p>
-                Raw entries never leave your browser. Gemini Nano extracts coarse patterns locally, and you review every word before anything reaches the cloud.
+                Raw notes never leave your browser. On-device AI finds the patterns. You review and redact before anything reaches the cloud for deeper insight.
               </p>
               <div className="hero-actions">
-                <button className="btn primary" onClick={() => switchView('finance')}>Open Finance Log</button>
-                <button className="btn dark" onClick={() => switchView('health')}>Open Health Log</button>
+                <button className="btn primary" onClick={() => switchView('finance')}>Try Finance</button>
+                <button className="btn dark" onClick={() => switchView('health')}>Try Health</button>
               </div>
             </section>
 
@@ -325,21 +325,36 @@ export default function App() {
               </div>
             </section>
 
+            <section className="how-it-works">
+              <div className="how-card">
+                <h3>1. Log privately</h3>
+                <p>Type a quick note or add an entry. Everything stays in this browser. No account needed.</p>
+              </div>
+              <div className="how-card">
+                <h3>2. Extract on-device</h3>
+                <p>Gemini Nano (via Firebase AI Logic) summarizes coarse patterns. Exact amounts and notes stay local.</p>
+              </div>
+              <div className="how-card">
+                <h3>3. Review then cloud</h3>
+                <p>You edit the summary. Redaction strips sensitive details. Only the cleaned version goes to the cloud.</p>
+              </div>
+            </section>
+
             <section className="obsidian-band">
               <h2>Zero bank linking. Zero accounts.</h2>
               <p className="sub-lead">
-                LocalPatterns runs a two-stage hybrid pipeline powered by Firebase AI Logic so your private notes stay yours.
+                LocalPatterns uses Firebase AI Logic hybrid inference so private notes stay yours.
               </p>
               <div className="pipeline-grid">
                 <div className="obsidian-card">
                   <div className="step-badge">1</div>
                   <h3>On-device pattern extraction</h3>
-                  <p>Quick logs and coarse category shares are processed inside Chrome with Gemini Nano (ONLY_ON_DEVICE). Exact amounts and notes stay local.</p>
+                  <p>Quick logs and coarse category shares are processed inside Chrome with Gemini Nano (ONLY_ON_DEVICE).</p>
                 </div>
                 <div className="obsidian-card">
                   <div className="step-badge">2</div>
                   <h3>Reviewed cloud insights</h3>
-                  <p>You edit the extracted pattern summary before sending. Emails, numbers, and amounts are redacted via regex before hitting the cloud.</p>
+                  <p>You edit the extracted pattern summary before sending. Emails, numbers, and amounts are redacted before the cloud call.</p>
                 </div>
               </div>
             </section>
@@ -433,148 +448,113 @@ export default function App() {
                       value={goal}
                       onChange={(e) => setGoals((g) => ({ ...g, [mode]: Number(e.target.value) || 0 }))}
                     />
-                    <span className="card-sub">{mode === 'finance' ? 'spend target' : 'avg severity target'}</span>
+                    <span className="hint">{progress}% of goal</span>
                   </div>
-                  <div className="goal-bar">
-                    <div className="goal-fill" style={{ width: `${progress}%` }} />
-                  </div>
-                  <div className="hint">{progress}% of local goal</div>
+                  <div className="goal-bar"><div className="goal-fill" style={{ width: `${progress}%` }} /></div>
                 </div>
 
                 <div className="card">
-                  <div className="card-label">Last 7 days</div>
+                  <div className="card-label">This week</div>
                   <div className="spark">
-                    {week.map((d, i) => (
-                      <div key={i} className="spark-col">
-                        <div className="spark-bar" style={{ height: `${Math.max(4, (d.value / weekMax) * 64)}px` }} />
-                        <span>{d.label}</span>
+                    {week.map((d) => (
+                      <div key={d.day} className="spark-col">
+                        <div className="spark-bar" style={{ height: `${(d.value / weekMax) * 70 + 4}px` }} />
+                        <span>{d.day}</span>
                       </div>
                     ))}
                   </div>
                 </div>
-              </div>
-            </div>
 
-            <section className="obsidian-band">
-              <h2>Hybrid AI Insights</h2>
-              <p className="sub-lead">Extract patterns locally first, then review before sending to the cloud.</p>
-
-              <div className="pipeline-grid">
-                <div className="obsidian-card">
-                  <div className="step-badge">1</div>
-                  <h3>Extract patterns on-device</h3>
-                  <p>Firebase AI Logic uses ONLY_ON_DEVICE. Notes and exact amounts stay here.</p>
+                <div className="card">
+                  <div className="card-label">Extract patterns (on-device)</div>
                   <label className="toggle">
                     <input type="checkbox" checked={allowFallback} onChange={(e) => setAllowFallback(e.target.checked)} />
-                    <span>Allow cloud fallback for coarse summary (PREFER_ON_DEVICE). Off by default.</span>
+                    Allow cloud fallback if Nano is unavailable
                   </label>
-                  <button className="btn primary" onClick={extractPatterns} disabled={!!busy || !current.length}>
-                    {busy === 'extract' ? 'Working...' : 'Extract patterns'}
+                  <button className="btn primary" onClick={extractPatterns} disabled={!!busy}>
+                    {busy === 'extract' ? 'Extracting...' : 'Extract patterns'}
                   </button>
-                  {error && <div className="banner" style={{ marginTop: 14 }}>{error}</div>}
                   {patterns && (
                     <div className="result-box">
                       <div className="result-head">
-                        <span>Review before sharing</span>
-                        {patternsRun && <span className="pill">{SOURCE_LABEL[patternsRun.source] || patternsRun.source}</span>}
+                        <span>Patterns</span>
+                        <span className="pill">{SOURCE_LABEL[patternsRun?.source] || 'Local'} · {patternsRun?.ms}ms</span>
                       </div>
-                      <textarea value={patterns} onChange={(e) => setPatterns(e.target.value)} rows={4} />
+                      <textarea value={patterns} onChange={(e) => setPatterns(e.target.value)} />
+                      <div className="hint">Edit before sending. Redaction runs on send.</div>
+                      <button className="btn dark" style={{ marginTop: 10 }} onClick={getCloudInsight} disabled={!!busy || !patterns}>
+                        {busy === 'cloud' ? 'Sending...' : 'Get cloud insights'}
+                      </button>
                     </div>
                   )}
                 </div>
 
-                <div className="obsidian-card">
-                  <div className="step-badge">2</div>
-                  <h3>Cloud insights</h3>
-                  {patterns ? (
-                    <details style={{ marginBottom: 14 }}>
-                      <summary style={{ cursor: 'pointer', fontSize: '0.84rem', color: '#9da4b4' }}>
-                        Payload ({new Blob([outbound]).size} bytes)
-                      </summary>
-                      <pre>{outbound}</pre>
-                    </details>
-                  ) : (
-                    <p>Run step 1 first to generate your anonymized pattern summary.</p>
-                  )}
-                  <button className="btn primary" onClick={getCloudInsight} disabled={!!busy || !patterns.trim() || !online}>
-                    {busy === 'cloud' ? 'Working...' : 'Get insights'}
-                  </button>
-                  {insight && (
-                    <div className="result-box">
-                      <div className="result-head">
-                        <span>Insights</span>
-                        {insightRun && <span className="pill cloud">{SOURCE_LABEL[insightRun.source] || insightRun.source}</span>}
-                      </div>
-                      {typeof insight === 'string' ? (
-                        <div style={{ fontSize: '0.9rem', color: '#e5e7eb' }}>{insight}</div>
-                      ) : (
-                        <div>
-                          {insight.headline && <p style={{ color: '#ffffff', fontWeight: 600 }}>{insight.headline}</p>}
-                          <div className="insight-cards">
-                            {insight.insights.map((it, i) => (
-                              <div key={i} className="icard">
-                                <b>{it.title}</b>
-                                <p>{it.detail}</p>
-                                <div className="action">This week: {it.action}</div>
-                              </div>
-                            ))}
-                          </div>
-                          {insight.questions?.length > 0 && (
-                            <div style={{ marginTop: 14 }}>
-                              <b>Questions to consider</b>
-                              <ul style={{ paddingLeft: 18, color: '#d1d5db', fontSize: '0.86rem' }}>
-                                {insight.questions.map((q, i) => <li key={i}>{q}</li>)}
-                              </ul>
-                            </div>
-                          )}
-                        </div>
-                      )}
+                {insight && (
+                  <div className="obsidian-band" style={{ margin: 0 }}>
+                    <div className="result-head">
+                      <span>Cloud insights</span>
+                      <span className="pill cloud">{SOURCE_LABEL[insightRun?.source]} · {insightRun?.ms}ms</span>
                     </div>
-                  )}
-                </div>
+                    {typeof insight === 'string' ? (
+                      <p>{insight}</p>
+                    ) : (
+                      <>
+                        {insight.headline && <p style={{ fontWeight: 600, marginBottom: 12 }}>{insight.headline}</p>}
+                        <div className="insight-cards">
+                          {(insight.insights || []).map((ins, i) => (
+                            <div key={i} className="icard">
+                              <b>{ins.title}</b>
+                              <p>{ins.detail}</p>
+                              {ins.action && <div className="action">{ins.action}</div>}
+                            </div>
+                          ))}
+                        </div>
+                        {insight.questions && (
+                          <div className="qs" style={{ marginTop: 14 }}>
+                            <b>Questions to ask</b>
+                            <ul>{insight.questions.map((q, i) => <li key={i}>{q}</li>)}</ul>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
-            </section>
+            </div>
 
             <div className="card">
               <div className="card-label">Privacy ledger</div>
               <div className="shield-bar">
                 <span>0 raw entries sent</span>
-                <span>{reduction}% stayed local</span>
+                <span>{reduction}% kept local</span>
                 <span>{totalSent} B sent</span>
               </div>
-              {ledger.length === 0 ? (
-                <div className="card-sub">No AI calls yet.</div>
-              ) : (
-                ledger.map((l, i) => (
-                  <div key={i}>
-                    <div className="row-item" style={{ cursor: 'pointer' }} onClick={() => setOpenRow(openRow === i ? null : i)}>
-                      <span className="row-date">{l.t}</span>
-                      <span>{l.what}</span>
-                      <span className={`pill ${l.where === 'in_cloud' ? 'cloud' : ''}`}>
-                        {SOURCE_LABEL[l.where] || l.where} · {l.sent} B
-                      </span>
-                    </div>
-                    {openRow === i && (
-                      <div className="row-detail">
-                        {l.payload ? <pre>{l.payload}</pre> : <div className="hint">0 bytes sent. Stayed on-device.</div>}
-                      </div>
-                    )}
+              {ledger.length === 0 && <div className="card-sub">No cloud calls yet.</div>}
+              {ledger.map((l, i) => (
+                <div key={i}>
+                  <div className="row-item" onClick={() => setOpenRow(openRow === i ? null : i)} style={{ cursor: 'pointer' }}>
+                    <span>{l.t}</span>
+                    <span>{l.what}</span>
+                    <span className={`pill ${l.where === 'in_cloud' ? 'cloud' : ''}`}>{l.where}</span>
                   </div>
-                ))
-              )}
+                  {openRow === i && l.payload && (
+                    <div className="row-detail"><pre>{l.payload}</pre></div>
+                  )}
+                </div>
+              ))}
             </div>
 
             <div className="actions-footer">
-              <button className="btn" onClick={resetDemo}>Reset demo data</button>
-              <button className="btn" onClick={exportData}>Export JSON</button>
-              <button className="btn danger" onClick={clearAll}>Clear local data</button>
+              <button className="btn" onClick={exportData}>Export data</button>
+              <button className="btn" onClick={resetDemo}>Reset demo</button>
+              <button className="btn danger" onClick={clearAll}>Clear all</button>
+            </div>
+
+            <div className="disclaimer">
+              Not medical or financial advice. Patterns are for personal insight only.
             </div>
           </>
         )}
-
-        <p className="disclaimer">
-          Not medical or financial advice. Raw data stays in this browser. Only reviewed patterns are sent via Firebase AI Logic.
-        </p>
       </main>
     </div>
   );
