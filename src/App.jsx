@@ -89,6 +89,10 @@ export default function App() {
   const [compareResult, setCompareResult] = useState(null);
   const [showDiff, setShowDiff] = useState(false);
   const [listening, setListening] = useState(false);
+  const [redTeamResult, setRedTeamResult] = useState('');
+  const [networkCount, setNetworkCount] = useState(0);
+  const [privacyLevel, setPrivacyLevel] = useState(1);
+  const [pasteText, setPasteText] = useState('');
   const recognitionRef = useRef(null);
 
   const log = (e) => setLedger((l) => [{ t: new Date().toLocaleTimeString(), ...e }, ...l].slice(0, 20));
@@ -136,6 +140,7 @@ export default function App() {
     setWhyResult('');
     setCompareResult(null);
     setShowDiff(false);
+    setRedTeamResult('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -182,6 +187,34 @@ export default function App() {
     };
     recognitionRef.current = rec;
     rec.start();
+  };
+
+  const runRedTeam = async () => {
+    if (!patterns) return;
+    setBusy('redteam');
+    setRedTeamResult('');
+    try {
+      const model = onDeviceModel;
+      if (!model) throw new Error('no model');
+      const r = await model.generateContent(`You are a red-team attacker. Read this summary and list what personal details you could still infer (names, places, employers, specific conditions). Give a residual risk score from 1-10. Stay brief.\n\nSummary: ${patterns}`);
+      setRedTeamResult(r.response.text().trim());
+      log({ where: 'on_device', what: 'Red-team attack', sent: 0, payload: '' });
+    } catch {
+      setRedTeamResult('Could not run red-team on this device.');
+    }
+    setBusy('');
+  };
+
+  const importPaste = async () => {
+    if (!pasteText.trim()) return;
+    setBusy('paste');
+    const lines = pasteText.split('\n').filter(Boolean);
+    for (const line of lines) {
+      const parsed = parseQuickLog(line, mode);
+      if (parsed) addParsed(parsed, line);
+    }
+    setPasteText('');
+    setBusy('');
   };
 
   const addEntry = (e) => {
@@ -298,6 +331,7 @@ export default function App() {
       } catch {}
       setInsight(data && Array.isArray(data.insights) ? data : raw);
       setInsightRun({ source: result.response.inferenceSource || 'in_cloud', ms: Math.round(performance.now() - start) });
+      setNetworkCount((c) => c + 1);
       log({ where: 'in_cloud', what: 'Reviewed patterns, redacted', sent: new Blob([prompt]).size, payload: outbound });
     } catch (err) {
       setError(`Cloud failed: ${err.message || err}`);
@@ -349,6 +383,7 @@ export default function App() {
         local: local ? local.response.text().trim() : 'Unavailable',
         cloud: cloud ? cloud.response.text().trim() : 'Unavailable',
       });
+      setNetworkCount((c) => c + 1);
       log({ where: 'hybrid', what: 'Local vs cloud comparison (redacted)', sent: new Blob([prompt]).size, payload: outbound });
     } catch {
       setCompareResult({ local: 'Failed', cloud: 'Failed' });
@@ -361,6 +396,7 @@ export default function App() {
       timestamp: new Date().toISOString(),
       reduction,
       totalSent,
+      networkRequests: networkCount,
       lastPatterns: patterns,
       lastOutbound: outbound,
     };
@@ -593,6 +629,14 @@ export default function App() {
                 </form>
 
                 <div className="card">
+                  <div className="card-label">Paste statements (on-device)</div>
+                  <textarea value={pasteText} onChange={(e) => setPasteText(e.target.value)} rows={3} placeholder="Paste bank SMS or notes, one per line" />
+                  <button type="button" className="btn" style={{ marginTop: 8 }} onClick={importPaste} disabled={!!busy}>
+                    {busy === 'paste' ? 'Importing...' : 'Import'}
+                  </button>
+                </div>
+
+                <div className="card">
                   <div className="card-label">Recent entries</div>
                   {current.length === 0 && (
                     <div className="empty-state">
@@ -634,12 +678,14 @@ export default function App() {
                   </button>
                   {patterns && <div style={{ marginTop: 12, whiteSpace: 'pre-wrap', fontSize: '0.9rem' }}>{patterns}</div>}
                   {patterns && (
-                    <div style={{ marginTop: 10, display: 'flex', gap: 8 }}>
+                    <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                       <button className="btn" onClick={runWhy} disabled={!!busy}>Why this pattern</button>
                       <button className="btn" onClick={runCompare} disabled={!!busy}>Compare local vs cloud</button>
+                      <button className="btn" onClick={runRedTeam} disabled={!!busy}>Red-team attack</button>
                     </div>
                   )}
                   {whyResult && <div className="hint" style={{ marginTop: 10 }}>{whyResult}</div>}
+                  {redTeamResult && <div className="hint" style={{ marginTop: 10, color: '#92400e' }}>{redTeamResult}</div>}
                   {compareResult && (
                     <div style={{ marginTop: 12, fontSize: '0.85rem' }}>
                       <div><b>On-device:</b> {compareResult.local}</div>
@@ -652,6 +698,13 @@ export default function App() {
                 {patterns && (
                   <div className="card">
                     <div className="card-label">Send reviewed patterns to cloud</div>
+                    <div style={{ marginBottom: 8, fontSize: '0.82rem' }}>
+                      Privacy level: <select value={privacyLevel} onChange={(e) => setPrivacyLevel(Number(e.target.value))}>
+                        <option value={1}>Exact shares</option>
+                        <option value={2}>Bucketed ranges</option>
+                        <option value={3}>Category names only</option>
+                      </select>
+                    </div>
                     <textarea value={patterns} onChange={(e) => setPatterns(e.target.value)} rows={4} />
                     {leaks.length > 0 && (
                       <div style={{ marginTop: 8, padding: '8px 12px', background: '#fffbeb', borderRadius: 8, fontSize: '0.82rem', color: '#92400e' }}>
@@ -705,6 +758,7 @@ export default function App() {
                 <div className="card">
                   <div className="card-label">Privacy</div>
                   <div className="card-sub">{reduction}% of data kept local · {totalSent} B sent</div>
+                  <div style={{ marginTop: 6, fontSize: '0.85rem' }}>Network requests this session: {networkCount}</div>
                   <div style={{ marginTop: 10, fontSize: '0.85rem', color: 'var(--ink-muted)' }}>
                     A standard cloud app would have uploaded {rawCount} raw logs.<br />
                     LocalPatterns sent {sentWords} words (0 raw amounts).
