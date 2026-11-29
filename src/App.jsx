@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { onDeviceModel, cloudModel, hybridModel, firebaseConfigured } from './firebase';
 import { summarize, localPatterns, redact, parseQuickLog, coerceEntry, weekSeries } from './patterns';
+import ScrollStory from './ScrollStory';
 
 const STORE_KEY = 'localpatterns-entries';
 const GOAL_KEY = 'localpatterns-goals';
@@ -304,6 +305,8 @@ export default function App() {
                 <button className="btn dark" onClick={() => switchView('health')}>Try Health</button>
               </div>
             </section>
+
+            <ScrollStory entries={entries} />
 
             <section className="bento-grid">
               <div className="card interactive" onClick={() => switchView('finance')}>
