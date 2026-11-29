@@ -37,8 +37,20 @@ function loadGoals() {
   return { finance: 400, health: 5 };
 }
 
-const SOURCE_LABEL = { on_device: 'On-device', in_cloud: 'Cloud', rules: 'Local rules' };
-const NANO_LABEL = { available: 'ready', downloadable: 'downloadable', downloading: 'downloading', unavailable: 'unavailable', 'not supported': 'not supported', 'checking…': 'checking' };
+const SOURCE_LABEL = {
+  on_device: 'On-device',
+  in_cloud: 'Cloud',
+  rules: 'Local rules',
+};
+
+const NANO_LABEL = {
+  available: 'ready',
+  downloadable: 'downloadable',
+  downloading: 'downloading',
+  unavailable: 'unavailable',
+  'not supported': 'not supported',
+  'checking…': 'checking',
+};
 
 export default function App() {
   const [view, setView] = useState('home');
@@ -70,15 +82,34 @@ export default function App() {
       try {
         if (!window.LanguageModel) return setNano('not supported');
         setNano(await window.LanguageModel.availability());
-      } catch { setNano('unavailable'); }
+      } catch {
+        setNano('unavailable');
+      }
     })();
-    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
   }, []);
 
-  useEffect(() => { localStorage.setItem(GOAL_KEY, JSON.stringify(goals)); }, [goals]);
+  useEffect(() => {
+    localStorage.setItem(GOAL_KEY, JSON.stringify(goals));
+  }, [goals]);
 
-  const save = (list) => { setEntries(list); localStorage.setItem(STORE_KEY, JSON.stringify(list)); };
-  const switchView = (v) => { setView(v); setPatterns(''); setInsight(null); setPatternsRun(null); setInsightRun(null); setError(''); };
+  const save = (list) => {
+    setEntries(list);
+    localStorage.setItem(STORE_KEY, JSON.stringify(list));
+  };
+
+  const switchView = (v) => {
+    setView(v);
+    setPatterns('');
+    setInsight(null);
+    setPatternsRun(null);
+    setInsightRun(null);
+    setError('');
+  };
+
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const mode = view === 'health' ? 'health' : 'finance';
@@ -88,12 +119,22 @@ export default function App() {
     e.preventDefault();
     if (mode === 'finance' && !(Number(form.amount) > 0)) return;
     if (mode === 'health' && !form.symptom.trim()) return;
-    const entry = { id: Date.now(), type: mode, date: daysAgo(0), note: form.note, ...(mode === 'finance' ? { amount: Number(form.amount), category: form.category.trim() || 'Other' } : { symptom: form.symptom.trim(), severity: Number(form.severity) }) };
+    const entry = {
+      id: Date.now(),
+      type: mode,
+      date: daysAgo(0),
+      note: form.note,
+      ...(mode === 'finance'
+        ? { amount: Number(form.amount), category: form.category.trim() || 'Other' }
+        : { symptom: form.symptom.trim(), severity: Number(form.severity) }),
+    };
     save([entry, ...entries]);
     setForm({ amount: '', category: '', note: '', symptom: '', severity: 5 });
   };
 
-  const addParsed = (parsed, note) => save([{ id: Date.now(), type: mode, date: daysAgo(0), note, ...parsed }, ...entries]);
+  const addParsed = (parsed, note) => {
+    save([{ id: Date.now(), type: mode, date: daysAgo(0), note, ...parsed }, ...entries]);
+  };
 
   const quickLog = async (e) => {
     e.preventDefault();
@@ -103,18 +144,27 @@ export default function App() {
     setError('');
     const start = performance.now();
     const shape = mode === 'finance' ? '{"amount": number, "category": string}' : '{"symptom": string, "severity": integer 1-10}';
-    let parsed = null, source = 'rules';
+    let parsed = null;
+    let source = 'rules';
     try {
       if (!onDeviceModel) throw new Error('not configured');
       const r = await onDeviceModel.generateContent(`Extract one ${mode} log entry from the text. Reply with only JSON shaped like ${shape}.\n\nText: ${text}`);
       parsed = coerceEntry(r.response.text(), mode);
       if (parsed) source = r.response.inferenceSource || 'on_device';
     } catch {}
-    if (!parsed) { parsed = parseQuickLog(text, mode); source = 'rules'; }
-    if (!parsed) { setError('Could not find the details.'); setBusy(''); return; }
+    if (!parsed) {
+      parsed = parseQuickLog(text, mode);
+      source = 'rules';
+    }
+    if (!parsed) {
+      setError('Could not find the details. Try "42 coffee" or "headache 6/10".');
+      setBusy('');
+      return;
+    }
     addParsed(parsed, text);
     setQuick('');
-    setQuickRun({ source, ms: Math.round(performance.now() - start) });
+    const ms = Math.round(performance.now() - start);
+    setQuickRun({ source, ms });
     log({ where: source === 'rules' ? 'rules' : 'on_device', what: 'Parsed free text', sent: 0, payload: '' });
     setBusy('');
   };
@@ -128,10 +178,15 @@ export default function App() {
   const totalSpend = fin.reduce((s, x) => s + (x.amount || 0), 0);
   const avgSev = hea.length ? (hea.reduce((s, x) => s + (x.severity || 0), 0) / hea.length).toFixed(1) : 0;
   const goal = goals[mode] || 0;
-  const progress = mode === 'finance' ? Math.min(100, Math.round((totalSpend / (goal || 1)) * 100)) : Math.min(100, Math.round((avgSev / (goal || 1)) * 100));
+  const progress = mode === 'finance'
+    ? Math.min(100, Math.round((totalSpend / (goal || 1)) * 100))
+    : Math.min(100, Math.round((avgSev / (goal || 1)) * 100));
 
   const extractPatterns = async () => {
-    setBusy('extract'); setError(''); setInsight(null); setInsightRun(null);
+    setBusy('extract');
+    setError('');
+    setInsight(null);
+    setInsightRun(null);
     const start = performance.now();
     const prompt = `Below is an anonymized aggregate of a person's private ${mode} log. Write 3-4 short bullet points describing the high-level patterns. Do not invent numbers.\n\n${JSON.stringify(summary)}`;
     try {
@@ -141,7 +196,12 @@ export default function App() {
       const source = result.response.inferenceSource || 'on_device';
       setPatterns(result.response.text().trim());
       setPatternsRun({ source, ms: Math.round(performance.now() - start) });
-      log({ where: source, what: 'Summarized category shares', sent: source === 'in_cloud' ? new Blob([prompt]).size : 0, payload: source === 'in_cloud' ? prompt : '' });
+      log({
+        where: source,
+        what: 'Summarized category shares',
+        sent: source === 'in_cloud' ? new Blob([prompt]).size : 0,
+        payload: source === 'in_cloud' ? prompt : '',
+      });
     } catch {
       setPatterns(localPatterns(summary));
       setPatternsRun({ source: 'rules', ms: Math.round(performance.now() - start) });
@@ -153,30 +213,49 @@ export default function App() {
 
   const outbound = redact(patterns);
   const getCloudInsight = async () => {
-    setBusy('cloud'); setError('');
+    setBusy('cloud');
+    setError('');
     const start = performance.now();
     try {
       if (!cloudModel) throw new Error('Firebase not configured');
-      const prompt = `You are a careful ${mode === 'finance' ? 'personal finance' : 'wellness'} coach. Using only these anonymized ${mode} patterns, return a one-line headline, exactly 3 insights (title, detail, one concrete action for this week) and 2 questions the user could ask. Do not diagnose or give advice.\n\n${outbound}`;
+      const prompt = `You are a careful ${mode === 'finance' ? 'personal finance' : 'wellness'} coach. Using only these anonymized ${mode} patterns, return a one-line headline, exactly 3 insights (title, detail, one concrete action for this week) and 2 questions the user could ask ${mode === 'finance' ? 'a financial advisor' : 'a doctor'}. Do not diagnose or give medical or investment advice.\n\n${outbound}`;
       const result = await cloudModel.generateContent(prompt);
       const raw = result.response.text().trim();
       let data = null;
-      try { data = JSON.parse(raw); } catch {}
+      try {
+        data = JSON.parse(raw);
+      } catch {}
       setInsight(data && Array.isArray(data.insights) ? data : raw);
       setInsightRun({ source: result.response.inferenceSource || 'in_cloud', ms: Math.round(performance.now() - start) });
       log({ where: 'in_cloud', what: 'Reviewed patterns, redacted', sent: new Blob([prompt]).size, payload: outbound });
-    } catch (err) { setError(`Cloud failed: ${err.message || err}`); }
+    } catch (err) {
+      setError(`Cloud failed: ${err.message || err}`);
+    }
     setBusy('');
   };
 
   const exportData = () => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(entries, null, 2)], { type: 'application/json' }));
     const a = Object.assign(document.createElement('a'), { href: url, download: 'localpatterns.json' });
-    a.click(); URL.revokeObjectURL(url);
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
-  const clearAll = () => { if (window.confirm('Delete all local data?')) { save([]); setPatterns(''); setInsight(null); } };
-  const resetDemo = () => { if (window.confirm('Reset to sample demo data?')) { save(SAMPLES); setPatterns(''); setInsight(null); } };
+  const clearAll = () => {
+    if (window.confirm('Delete all local data?')) {
+      save([]);
+      setPatterns('');
+      setInsight(null);
+    }
+  };
+
+  const resetDemo = () => {
+    if (window.confirm('Reset to sample demo data?')) {
+      save(SAMPLES);
+      setPatterns('');
+      setInsight(null);
+    }
+  };
 
   const nanoText = NANO_LABEL[nano] || nano;
   const totalSent = ledger.reduce((s, l) => s + (l.sent || 0), 0);
@@ -185,24 +264,28 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <div className="blob blob-1" />
-      <div className="blob blob-2" />
-      <div className="blob blob-3" />
-
       <div className="nav-wrap">
         <header className="pill-nav">
           <button className="brand" onClick={() => switchView('home')}>
             <span className="brand-mark">LP</span>
             <span>LocalPatterns</span>
           </button>
+
           <nav className="nav-links">
             <button className={view === 'home' ? 'active' : ''} onClick={() => switchView('home')}>Overview</button>
             <button className={view === 'finance' ? 'active' : ''} onClick={() => switchView('finance')}>Finance</button>
             <button className={view === 'health' ? 'active' : ''} onClick={() => switchView('health')}>Health</button>
           </nav>
+
           <div className="nav-status">
-            <span className="status-chip"><span className={`dot ${nano === 'available' ? 'ok' : ''}`} /> Nano {nanoText}</span>
-            <span className="status-chip"><span className={`dot ${online ? 'ok' : ''}`} /> {online ? 'Online' : 'Offline'}</span>
+            <span className="status-chip">
+              <span className={`dot ${nano === 'available' ? 'ok' : ''}`} />
+              Nano {nanoText}
+            </span>
+            <span className="status-chip">
+              <span className={`dot ${online ? 'ok' : ''}`} />
+              {online ? 'Online' : 'Offline'}
+            </span>
           </div>
         </header>
       </div>
@@ -211,66 +294,68 @@ export default function App() {
         {view === 'home' && (
           <>
             <section className="hero">
-              <div className="hero-text">
-                <h1>Improve your<br />money & health</h1>
-                <p>Log privately. Extract patterns on this device. Review before anything reaches the cloud.</p>
-                <div className="hero-actions">
-                  <button className="btn primary" onClick={() => switchView('finance')}>Try Finance</button>
-                  <button className="btn light" onClick={() => switchView('health')}>Try Health</button>
-                </div>
+              <div className="eyebrow">Privacy-first hybrid AI</div>
+              <h1>Log health and spending. Keep every detail on this device.</h1>
+              <p>
+                Raw notes never leave your browser. On-device AI finds the patterns. You review and redact before anything reaches the cloud for deeper insight.
+              </p>
+              <div className="hero-actions">
+                <button className="btn primary" onClick={() => switchView('finance')}>Try Finance</button>
+                <button className="btn dark" onClick={() => switchView('health')}>Try Health</button>
               </div>
-              <div className="phone-mock">
-                <div className="card-label">This week</div>
+            </section>
+
+            <section className="bento-grid">
+              <div className="card interactive" onClick={() => switchView('finance')}>
+                <div className="card-label">Finance this week</div>
                 <div className="metric-big">${totalSpend.toFixed(0)}</div>
-                <div className="card-sub">{fin.length} finance · {hea.length} health</div>
-                <div style={{marginTop:12,fontSize:'0.8rem',color:'#6b7280'}}>{reduction}% kept local</div>
+                <div className="card-sub">{fin.length} entries · {goals.finance ? Math.round((totalSpend / goals.finance) * 100) : 0}% of local goal</div>
               </div>
-            </section>
 
-            <section className="advantages">
-              <h2>Our Advantages</h2>
-              <div className="adv-grid">
-                <div className="adv-card">
-                  <div className="adv-icon blue">📱</div>
-                  <h3>On-device first</h3>
-                  <p>Gemini Nano runs in Chrome. Raw notes never leave this browser.</p>
-                </div>
-                <div className="adv-card">
-                  <div className="adv-icon mint">🛡️</div>
-                  <h3>You review first</h3>
-                  <p>Edit the summary and redact details before any cloud call.</p>
-                </div>
-                <div className="adv-card">
-                  <div className="adv-icon peach">⚡</div>
-                  <h3>Hybrid insights</h3>
-                  <p>Deep analysis only on the cleaned patterns you approve.</p>
-                </div>
-              </div>
-            </section>
-
-            <section className="feature-row">
-              <div className="feature-text">
-                <h2>Finance tracking</h2>
-                <p>Quick log spending. See weekly totals and category patterns. Everything stays local until you review.</p>
-                <button className="btn primary" onClick={() => switchView('finance')}>Open Finance</button>
-              </div>
-              <div className="phone-mock">
-                <div className="card-label">Spent</div>
-                <div className="metric-big">${totalSpend.toFixed(0)}</div>
-                <div className="card-sub">{progress}% of goal</div>
-              </div>
-            </section>
-
-            <section className="feature-row reverse">
-              <div className="feature-text">
-                <h2>Health notes</h2>
-                <p>Log symptoms and severity. Extract patterns on-device. Review before cloud insights.</p>
-                <button className="btn primary" onClick={() => switchView('health')}>Open Health</button>
-              </div>
-              <div className="phone-mock">
-                <div className="card-label">Avg severity</div>
+              <div className="card interactive" onClick={() => switchView('health')}>
+                <div className="card-label">Health avg severity</div>
                 <div className="metric-big">{avgSev || 0}</div>
-                <div className="card-sub">{hea.length} notes</div>
+                <div className="card-sub">{hea.length} notes logged locally</div>
+              </div>
+
+              <div className="card">
+                <div className="card-label">Data kept local</div>
+                <div className="metric-big emerald">{reduction}%</div>
+                <div className="card-sub">{entries.length} total entries · {totalSent} B sent to cloud</div>
+              </div>
+            </section>
+
+            <section className="how-it-works">
+              <div className="how-card">
+                <h3>1. Log privately</h3>
+                <p>Type a quick note or add an entry. Everything stays in this browser. No account needed.</p>
+              </div>
+              <div className="how-card">
+                <h3>2. Extract on-device</h3>
+                <p>Gemini Nano (via Firebase AI Logic) summarizes coarse patterns. Exact amounts and notes stay local.</p>
+              </div>
+              <div className="how-card">
+                <h3>3. Review then cloud</h3>
+                <p>You edit the summary. Redaction strips sensitive details. Only the cleaned version goes to the cloud.</p>
+              </div>
+            </section>
+
+            <section className="obsidian-band">
+              <h2>Zero bank linking. Zero accounts.</h2>
+              <p className="sub-lead">
+                LocalPatterns uses Firebase AI Logic hybrid inference so private notes stay yours.
+              </p>
+              <div className="pipeline-grid">
+                <div className="obsidian-card">
+                  <div className="step-badge">1</div>
+                  <h3>On-device pattern extraction</h3>
+                  <p>Quick logs and coarse category shares are processed inside Chrome with Gemini Nano (ONLY_ON_DEVICE).</p>
+                </div>
+                <div className="obsidian-card">
+                  <div className="step-badge">2</div>
+                  <h3>Reviewed cloud insights</h3>
+                  <p>You edit the extracted pattern summary before sending. Emails, numbers, and amounts are redacted before the cloud call.</p>
+                </div>
               </div>
             </section>
           </>
@@ -281,44 +366,73 @@ export default function App() {
             <div className="workspace-head">
               <div>
                 <h1>{mode === 'finance' ? 'Finance' : 'Health'}</h1>
-                <p>{mode === 'finance' ? `$${totalSpend.toFixed(0)} spent · ${progress}% of goal` : `Avg severity ${avgSev} · ${hea.length} notes`}</p>
+                <p>
+                  {mode === 'finance'
+                    ? `$${totalSpend.toFixed(0)} spent this week · ${progress}% of goal`
+                    : `Avg severity ${avgSev} · ${hea.length} notes this week`}
+                </p>
               </div>
             </div>
 
-            {nano !== 'available' && <div className="banner">On-device model is {nanoText}. Pattern extraction will use local rules or optional cloud fallback.</div>}
-            {!firebaseConfigured && <div className="banner">Add your Firebase config in .env to enable AI features.</div>}
+            {nano !== 'available' && (
+              <div className="banner">
+                On-device model is {nanoText}. Pattern extraction will use local rules or the optional cloud fallback.
+              </div>
+            )}
+            {!firebaseConfigured && (
+              <div className="banner">Add your Firebase config in .env to enable AI features.</div>
+            )}
 
             <div className="workspace-grid">
               <div className="stack">
                 <form className="card" onSubmit={quickLog}>
                   <div className="card-label">Quick log (on-device)</div>
                   <div className="form-row">
-                    <input placeholder={mode === 'finance' ? 'e.g. spent 42 on coffee' : 'e.g. headache 6/10'} value={quick} onChange={(e) => setQuick(e.target.value)} />
-                    <button type="submit" className="btn primary" disabled={!!busy}>{busy === 'quick' ? 'Parsing...' : 'Log it'}</button>
+                    <input
+                      placeholder={mode === 'finance' ? 'e.g. spent 42 on coffee' : 'e.g. headache 6/10'}
+                      value={quick}
+                      onChange={(e) => setQuick(e.target.value)}
+                    />
+                    <button type="submit" className="btn primary" disabled={!!busy}>
+                      {busy === 'quick' ? 'Parsing...' : 'Log it'}
+                    </button>
                   </div>
-                  <div className="card-sub" style={{marginTop:8}}>{quickRun && `${SOURCE_LABEL[quickRun.source]} · ${quickRun.ms}ms`}</div>
+                  <div className="hint">
+                    Parsed on this device. {quickRun && `${SOURCE_LABEL[quickRun.source]} · ${quickRun.ms}ms`}
+                  </div>
                 </form>
 
                 <form className="card" onSubmit={addEntry}>
                   <div className="card-label">Add entry manually</div>
                   <div className="form-row">
                     {mode === 'finance' ? (
-                      <><input placeholder="Amount" type="number" value={form.amount} onChange={set('amount')} /><input placeholder="Category" value={form.category} onChange={set('category')} /></>
+                      <>
+                        <input placeholder="Amount" type="number" value={form.amount} onChange={set('amount')} />
+                        <input placeholder="Category" value={form.category} onChange={set('category')} />
+                      </>
                     ) : (
-                      <><input placeholder="Symptom" value={form.symptom} onChange={set('symptom')} /><label>Severity {form.severity}<input type="range" min="1" max="10" value={form.severity} onChange={set('severity')} /></label></>
+                      <>
+                        <input placeholder="Symptom" value={form.symptom} onChange={set('symptom')} />
+                        <label className="range-label">
+                          Severity {form.severity}
+                          <input type="range" min="1" max="10" value={form.severity} onChange={set('severity')} />
+                        </label>
+                      </>
                     )}
                     <input placeholder="Note (stays local)" value={form.note} onChange={set('note')} />
-                    <button type="submit" className="btn">Save</button>
+                    <button type="submit" className="btn dark">Save</button>
                   </div>
                 </form>
 
                 <div className="card">
                   <div className="card-label">Recent entries</div>
-                  {current.length === 0 && <div className="card-sub">No entries yet.</div>}
+                  {current.length === 0 && <div className="card-sub">No entries yet. Log something above.</div>}
                   {current.slice(0, 5).map((x) => (
                     <div key={x.id} className="row-item">
-                      <span>{x.date}</span>
-                      <span>{mode === 'finance' ? `$${x.amount} · ${x.category}` : `${x.symptom} · ${x.severity}`}</span>
+                      <span className="row-date">{x.date}</span>
+                      <span>
+                        {mode === 'finance' ? `$${x.amount} · ${x.category}` : `${x.symptom} · ${x.severity}`}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -327,17 +441,21 @@ export default function App() {
               <div className="stack">
                 <div className="card">
                   <div className="card-label">Extract patterns</div>
-                  <button className="btn primary" onClick={extractPatterns} disabled={!!busy}>{busy === 'extract' ? 'Extracting...' : 'Extract on-device'}</button>
-                  {patterns && <div style={{marginTop:12,whiteSpace:'pre-wrap',fontSize:'0.9rem'}}>{patterns}</div>}
-                  {patternsRun && <div className="card-sub" style={{marginTop:6}}>{SOURCE_LABEL[patternsRun.source]} · {patternsRun.ms}ms</div>}
+                  <button className="btn primary" onClick={extractPatterns} disabled={!!busy}>
+                    {busy === 'extract' ? 'Extracting...' : 'Extract on-device'}
+                  </button>
+                  {patterns && <div style={{ marginTop: 12, whiteSpace: 'pre-wrap', fontSize: '0.9rem' }}>{patterns}</div>}
+                  {patternsRun && <div className="hint">{SOURCE_LABEL[patternsRun.source]} · {patternsRun.ms}ms</div>}
                 </div>
 
                 {patterns && (
                   <div className="card">
                     <div className="card-label">Send reviewed patterns to cloud</div>
                     <textarea value={patterns} onChange={(e) => setPatterns(e.target.value)} rows={4} />
-                    <button className="btn primary" style={{marginTop:10}} onClick={getCloudInsight} disabled={!!busy}>{busy === 'cloud' ? 'Sending...' : 'Get insights'}</button>
-                    {insight && <div style={{marginTop:12,fontSize:'0.9rem'}}>{typeof insight === 'string' ? insight : JSON.stringify(insight, null, 2)}</div>}
+                    <button className="btn primary" style={{ marginTop: 10 }} onClick={getCloudInsight} disabled={!!busy}>
+                      {busy === 'cloud' ? 'Sending...' : 'Get insights'}
+                    </button>
+                    {insight && <div style={{ marginTop: 12, fontSize: '0.9rem' }}>{typeof insight === 'string' ? insight : JSON.stringify(insight, null, 2)}</div>}
                   </div>
                 )}
 
