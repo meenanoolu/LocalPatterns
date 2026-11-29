@@ -1,6 +1,6 @@
 export function summarize(entries, mode) {
   const list = entries.filter((x) => x.type === mode);
-  if (!list.length) return { classes: [], trend: 'stable' };
+  if (!list.length) return { classes: [], trend: 'stable', count: 0, avg: 0 };
   const map = {};
   list.forEach((x) => {
     const key = mode === 'finance' ? (x.category || 'Other') : (x.symptom || 'Note');
@@ -10,12 +10,16 @@ export function summarize(entries, mode) {
   const classes = Object.entries(map)
     .map(([name, value]) => ({ name, value, share: Math.round((value / total) * 100) }))
     .sort((a, b) => b.share - a.share);
-  return { classes, trend: 'stable' };
+  const avg = mode === 'finance'
+    ? list.reduce((s, x) => s + (Number(x.amount) || 0), 0) / list.length
+    : list.reduce((s, x) => s + (Number(x.severity) || 0), 0) / list.length;
+  return { classes, trend: 'stable', count: list.length, avg: Math.round(avg * 10) / 10 };
 }
 
 export function localPatterns(summary) {
   if (!summary.classes.length) return 'No patterns yet.';
-  return summary.classes.slice(0, 4).map((c) => `- ${c.name}: ${c.share}%`).join('\n');
+  const top = summary.classes[0];
+  return `Top category: ${top.name} (${top.share}%). ${summary.count} entries. Average: ${summary.avg}.`;
 }
 
 export function redact(text) {
@@ -59,4 +63,8 @@ export function weekSeries(entries, mode) {
     if (day) day.value += mode === 'finance' ? Number(x.amount) || 0 : Number(x.severity) || 0;
   });
   return days;
+}
+
+export function buildWhatIfPrompt(mode, change, summary) {
+  return `The user is considering a change: "${change}". Based only on these anonymized local patterns, estimate the likely impact in 1-2 short sentences. Do not invent specific dollar amounts or medical advice.\n\nPatterns: ${JSON.stringify(summary)}`;
 }
