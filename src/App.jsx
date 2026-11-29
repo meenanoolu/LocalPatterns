@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { onDeviceModel, cloudModel, hybridModel, firebaseConfigured } from './firebase';
-import { summarize, localPatterns, redact, parseQuickLog, coerceEntry, weekSeries, buildWhatIfPrompt } from './patterns';
+import { summarize, localPatterns, redact, parseQuickLog, coerceEntry, weekSeries, buildWhatIfPrompt, STORY_ENTRIES } from './patterns';
 import ScrollStory from './ScrollStory';
 
 const STORE_KEY = 'localpatterns-entries';
@@ -73,6 +73,9 @@ export default function App() {
   const [openRow, setOpenRow] = useState(null);
   const [whatIf, setWhatIf] = useState('');
   const [whatIfResult, setWhatIfResult] = useState('');
+  const [whyResult, setWhyResult] = useState('');
+  const [compareResult, setCompareResult] = useState(null);
+  const [showDiff, setShowDiff] = useState(false);
 
   const log = (e) => setLedger((l) => [{ t: new Date().toLocaleTimeString(), ...e }, ...l].slice(0, 20));
 
@@ -111,6 +114,9 @@ export default function App() {
     setPatternsRun(null);
     setInsightRun(null);
     setError('');
+    setWhyResult('');
+    setCompareResult(null);
+    setShowDiff(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -191,6 +197,7 @@ export default function App() {
     setError('');
     setInsight(null);
     setInsightRun(null);
+    setWhyResult('');
     const start = performance.now();
     const prompt = `You are analyzing private ${mode} data that never left this device. Identify 3 meaningful patterns (not just percentages). For each, say what it implies for the person's week. Keep it short and concrete.\n\nData: ${JSON.stringify(summary)}`;
     try {
@@ -252,6 +259,63 @@ export default function App() {
       setWhatIfResult('Could not run simulation on this device.');
     }
     setBusy('');
+  };
+
+  const runWhy = async () => {
+    if (!patterns) return;
+    setBusy('why');
+    setWhyResult('');
+    try {
+      const model = onDeviceModel;
+      if (!model) throw new Error('no model');
+      const r = await model.generateContent(`Explain briefly which local patterns most influenced this summary. Stay high-level. Do not list exact amounts.\n\nSummary: ${patterns}`);
+      setWhyResult(r.response.text().trim());
+      log({ where: 'on_device', what: 'Why this pattern', sent: 0, payload: '' });
+    } catch {
+      setWhyResult('Could not explain on this device.');
+    }
+    setBusy('');
+  };
+
+  const runCompare = async () => {
+    if (!patterns) return;
+    setBusy('compare');
+    setCompareResult(null);
+    try {
+      const prompt = `Summarize these patterns in one short sentence: ${patterns}`;
+      const local = onDeviceModel ? await onDeviceModel.generateContent(prompt) : null;
+      const cloud = cloudModel ? await cloudModel.generateContent(prompt) : null;
+      setCompareResult({
+        local: local ? local.response.text().trim() : 'Unavailable',
+        cloud: cloud ? cloud.response.text().trim() : 'Unavailable',
+      });
+      log({ where: 'hybrid', what: 'Local vs cloud comparison', sent: new Blob([prompt]).size, payload: prompt });
+    } catch {
+      setCompareResult({ local: 'Failed', cloud: 'Failed' });
+    }
+    setBusy('');
+  };
+
+  const exportProof = () => {
+    const proof = {
+      timestamp: new Date().toISOString(),
+      reduction,
+      totalSent,
+      lastPatterns: patterns,
+      lastOutbound: outbound,
+    };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(proof, null, 2)], { type: 'application/json' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'privacy-proof.json' });
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const loadStory = () => {
+    if (window.confirm('Load story demo data (coffee + late nights)?')) {
+      save(STORY_ENTRIES);
+      setPatterns('');
+      setInsight(null);
+    }
   };
 
   const exportData = () => {
@@ -394,6 +458,7 @@ export default function App() {
                     : `Avg severity ${avgSev} · ${hea.length} notes this week`}
                 </p>
               </div>
+              <button className="btn" onClick={loadStory}>Load story demo</button>
             </div>
 
             {nano !== 'available' && (
@@ -487,6 +552,19 @@ export default function App() {
                     {busy === 'extract' ? 'Extracting...' : 'Extract on-device'}
                   </button>
                   {patterns && <div style={{ marginTop: 12, whiteSpace: 'pre-wrap', fontSize: '0.9rem' }}>{patterns}</div>}
+                  {patterns && (
+                    <div style={{ marginTop: 10, display: 'flex', gap: 8 }}>
+                      <button className="btn" onClick={runWhy} disabled={!!busy}>Why this pattern</button>
+                      <button className="btn" onClick={runCompare} disabled={!!busy}>Compare local vs cloud</button>
+                    </div>
+                  )}
+                  {whyResult && <div className="hint" style={{ marginTop: 10 }}>{whyResult}</div>}
+                  {compareResult && (
+                    <div style={{ marginTop: 12, fontSize: '0.85rem' }}>
+                      <div><b>On-device:</b> {compareResult.local}</div>
+                      <div style={{ marginTop: 6 }}><b>Cloud:</b> {compareResult.cloud}</div>
+                    </div>
+                  )}
                   {patternsRun && <div className="hint">{SOURCE_LABEL[patternsRun.source]} · {patternsRun.ms}ms</div>}
                 </div>
 
@@ -494,9 +572,24 @@ export default function App() {
                   <div className="card">
                     <div className="card-label">Send reviewed patterns to cloud</div>
                     <textarea value={patterns} onChange={(e) => setPatterns(e.target.value)} rows={4} />
-                    <button className="btn primary" style={{ marginTop: 10 }} onClick={getCloudInsight} disabled={!!busy}>
-                      {busy === 'cloud' ? 'Sending...' : 'Get insights'}
-                    </button>
+                    <div style={{ marginTop: 10, display: 'flex', gap: 8 }}>
+                      <button className="btn primary" onClick={getCloudInsight} disabled={!!busy}>
+                        {busy === 'cloud' ? 'Sending...' : 'Get insights'}
+                      </button>
+                      <button className="btn" onClick={() => setShowDiff(!showDiff)}>Privacy diff</button>
+                    </div>
+                    {showDiff && (
+                      <div style={{ marginTop: 12, fontSize: '0.82rem', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                        <div>
+                          <div style={{ fontWeight: 600, marginBottom: 4 }}>Stays local</div>
+                          <pre style={{ whiteSpace: 'pre-wrap', background: '#f8f6f3', padding: 8, borderRadius: 8 }}>{patterns}</pre>
+                        </div>
+                        <div>
+                          <div style={{ fontWeight: 600, marginBottom: 4 }}>Sent to cloud</div>
+                          <pre style={{ whiteSpace: 'pre-wrap', background: '#f8f6f3', padding: 8, borderRadius: 8 }}>{outbound}</pre>
+                        </div>
+                      </div>
+                    )}
                     {insight && <div style={{ marginTop: 12, fontSize: '0.9rem', whiteSpace: 'pre-wrap' }}>{typeof insight === 'string' ? insight : JSON.stringify(insight, null, 2)}</div>}
                   </div>
                 )}
@@ -504,6 +597,7 @@ export default function App() {
                 <div className="card">
                   <div className="card-label">Privacy</div>
                   <div className="card-sub">{reduction}% of data kept local · {totalSent} B sent</div>
+                  <button className="btn" style={{ marginTop: 10 }} onClick={exportProof}>Export proof</button>
                 </div>
               </div>
             </div>
