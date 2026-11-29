@@ -3,6 +3,7 @@ import { onDeviceModel, cloudModel, hybridModel, firebaseConfigured, appCheckMod
 import { summarize, localPatterns, redact, parseQuickLog, coerceEntry, weekSeries } from './patterns';
 
 const STORE_KEY = 'localpatterns-entries';
+const GOAL_KEY = 'localpatterns-goals';
 const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
 
 const SAMPLES = [
@@ -28,6 +29,14 @@ function loadEntries() {
   return SAMPLES;
 }
 
+function loadGoals() {
+  try {
+    const saved = localStorage.getItem(GOAL_KEY);
+    if (saved) return JSON.parse(saved);
+  } catch {}
+  return { finance: 400, health: 5 };
+}
+
 const SOURCE_LABEL = {
   on_device: 'On-device · Nano',
   in_cloud: 'Cloud · Gemini',
@@ -46,6 +55,7 @@ const NANO_LABEL = {
 export default function App() {
   const [mode, setMode] = useState('finance');
   const [entries, setEntries] = useState(loadEntries);
+  const [goals, setGoals] = useState(loadGoals);
   const [form, setForm] = useState({ amount: '', category: '', note: '', symptom: '', severity: 5 });
   const [patterns, setPatterns] = useState('');
   const [patternsRun, setPatternsRun] = useState(null);
@@ -74,6 +84,10 @@ export default function App() {
     })();
     return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
   }, []);
+
+  useEffect(() => {
+    localStorage.setItem(GOAL_KEY, JSON.stringify(goals));
+  }, [goals]);
 
   const save = (list) => {
     setEntries(list);
@@ -130,6 +144,9 @@ export default function App() {
   const week = useMemo(() => weekSeries(entries, mode), [entries, mode]);
   const weekMax = Math.max(1, ...week.map((d) => d.value));
   const totalSpend = current.reduce((s, x) => s + (x.amount || 0), 0);
+  const avgSev = current.length ? (current.reduce((s, x) => s + (x.severity || 0), 0) / current.length).toFixed(1) : 0;
+  const goal = goals[mode] || 0;
+  const progress = mode === 'finance' ? Math.min(100, Math.round((totalSpend / (goal || 1)) * 100)) : Math.min(100, Math.round((avgSev / (goal || 1)) * 100));
 
   const extractPatterns = async () => {
     setBusy('extract'); setError(''); setInsight(null); setInsightRun(null);
@@ -214,13 +231,17 @@ export default function App() {
           </div>
         </header>
 
+        <div className="diff">
+          <b>Different from every other tracker:</b> no bank linking, no account required, raw entries never leave this browser. Firebase AI Logic hybrid inference only sees the coarse patterns you review.
+        </div>
+
         {!firebaseConfigured && <div className="banner" role="alert">Add your Firebase config in .env to enable AI features.</div>}
 
         <div className="stats">
           <div className="stat-card">
             <div className="label">Local entries</div>
             <div className="value">{current.length}</div>
-            <div className="sub">{mode === 'finance' ? `$${totalSpend.toFixed(0)} total` : 'logged privately'}</div>
+            <div className="sub">{mode === 'finance' ? `$${totalSpend.toFixed(0)} total` : `avg severity ${avgSev}`}</div>
           </div>
           <div className="stat-card wide">
             <div className="label">What AI is allowed to see</div>
@@ -234,6 +255,18 @@ export default function App() {
               ))}
               {summary.classes.length === 0 && <div className="empty">No entries yet</div>}
             </div>
+          </div>
+        </div>
+
+        <div className="add-card">
+          <h3>Weekly goal (stays local)</h3>
+          <div className="goal">
+            <div className="form-row">
+              <input type="number" value={goal} onChange={(e) => setGoals((g) => ({ ...g, [mode]: Number(e.target.value) || 0 }))} aria-label="Weekly goal" />
+              <span className="muted">{mode === 'finance' ? 'spend target' : 'avg severity target'}</span>
+            </div>
+            <div className="goal-bar"><div className="goal-fill" style={{ width: progress + '%' }} /></div>
+            <div className="hint">{progress}% of local goal · never uploaded</div>
           </div>
         </div>
 
@@ -296,10 +329,10 @@ export default function App() {
             <div className="step-num">1</div>
             <div>
               <h3>Extract patterns on-device</h3>
-              <p>Gemini Nano reads only category shares. No notes or exact amounts leave the browser.</p>
+              <p>Firebase AI Logic runs with ONLY_ON_DEVICE. No notes or exact amounts leave the browser.</p>
               <label className="toggle">
                 <input type="checkbox" checked={allowFallback} onChange={(e) => setAllowFallback(e.target.checked)} />
-                <span>If Gemini Nano isn't available, let the cloud summarize this coarse aggregate (Firebase hybrid mode). Off by default.</span>
+                <span>If the on-device model isn't available, let the cloud summarize this coarse aggregate (PREFER_ON_DEVICE). Off by default.</span>
               </label>
               <button className="btn primary" onClick={extractPatterns} disabled={!!busy || !current.length}>
                 {busy === 'extract' ? 'Working…' : 'Extract patterns'}
@@ -383,7 +416,7 @@ export default function App() {
           <button className="btn danger" onClick={clearAll}>Clear local data</button>
         </div>
 
-        <p className="disclaimer">Not medical or financial advice. Raw data stays in this browser. Only reviewed, redacted patterns are sent to the cloud.</p>
+        <p className="disclaimer">Not medical or financial advice. Raw data stays in this browser. Only reviewed, redacted patterns are sent to the cloud via Firebase AI Logic.</p>
       </main>
     </div>
   );
