@@ -5,6 +5,7 @@ import ScrollStory from './ScrollStory';
 
 const STORE_KEY = 'localpatterns-entries';
 const GOAL_KEY = 'localpatterns-goals';
+const EXPERIMENT_KEY = 'localpatterns-experiment';
 const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
 
 const SAMPLES = [
@@ -38,6 +39,14 @@ function loadGoals() {
   return { finance: 400, health: 5 };
 }
 
+function loadExperiment() {
+  try {
+    const saved = localStorage.getItem(EXPERIMENT_KEY);
+    if (saved) return JSON.parse(saved);
+  } catch {}
+  return null;
+}
+
 const SOURCE_LABEL = {
   on_device: 'On-device',
   in_cloud: 'Cloud',
@@ -59,6 +68,7 @@ export default function App() {
   const [view, setView] = useState('home');
   const [entries, setEntries] = useState(loadEntries);
   const [goals, setGoals] = useState(loadGoals);
+  const [experiment, setExperiment] = useState(loadExperiment);
   const [form, setForm] = useState({ amount: '', category: '', note: '', symptom: '', severity: 5 });
   const [patterns, setPatterns] = useState('');
   const [patternsRun, setPatternsRun] = useState(null);
@@ -106,6 +116,11 @@ export default function App() {
     localStorage.setItem(GOAL_KEY, JSON.stringify(goals));
   }, [goals]);
 
+  useEffect(() => {
+    if (experiment) localStorage.setItem(EXPERIMENT_KEY, JSON.stringify(experiment));
+    else localStorage.removeItem(EXPERIMENT_KEY);
+  }, [experiment]);
+
   const save = (list) => {
     setEntries(list);
     localStorage.setItem(STORE_KEY, JSON.stringify(list));
@@ -136,6 +151,17 @@ export default function App() {
 
   const scrub = () => {
     setPatterns(redact(patterns));
+  };
+
+  const pinExperiment = () => {
+    if (!insight || typeof insight !== 'object') return;
+    const exp = {
+      title: insight.headline || '7-day experiment',
+      actions: (insight.insights || []).slice(0, 3).map(i => i.action || i.title),
+      start: new Date().toISOString().slice(0, 10),
+      days: 7,
+    };
+    setExperiment(exp);
   };
 
   const startVoice = () => {
@@ -263,7 +289,7 @@ export default function App() {
     const start = performance.now();
     try {
       if (!cloudModel) throw new Error('Firebase not configured');
-      const prompt = `You are a careful ${mode === 'finance' ? 'personal finance' : 'wellness'} coach with knowledge of behavioral patterns. Using only these anonymized patterns the user already reviewed, give:\n1. A one-sentence headline that connects the pattern to a known behavioral or budgeting principle (e.g. decision fatigue, sleep debt, impulse triggers)\n2. Three insights, each with a title, a short explanation grounded in that principle, and one specific action for this week\n3. Two thoughtful questions the user could ask a professional\nDo not diagnose or give investment advice.\n\nPatterns: ${outbound}`;
+      const prompt = `You are a careful ${mode === 'finance' ? 'personal finance' : 'wellness'} coach with knowledge of behavioral patterns. Using only these anonymized patterns the user already reviewed, return JSON with:\n- headline: one sentence connecting the pattern to a known principle (decision fatigue, sleep debt, impulse triggers, etc.)\n- insights: array of 3 objects with title, detail, and action\n- questions: array of 2 strings\n- experiment: a short 7-day behavioral experiment the user can try (one sentence)\nDo not diagnose or give investment advice.\n\nPatterns: ${outbound}`;
       const result = await cloudModel.generateContent(prompt);
       const raw = result.response.text().trim();
       let data = null;
@@ -364,6 +390,7 @@ export default function App() {
       save([]);
       setPatterns('');
       setInsight(null);
+      setExperiment(null);
     }
   };
 
@@ -446,6 +473,14 @@ export default function App() {
                 <div className="card-sub">{entries.length} total entries · {totalSent} B sent to cloud</div>
               </div>
             </section>
+
+            {experiment && (
+              <div className="card" style={{ marginBottom: 24 }}>
+                <div className="card-label">Pinned 7-day experiment</div>
+                <div style={{ fontWeight: 700, marginBottom: 6 }}>{experiment.title}</div>
+                <div className="card-sub">Started {experiment.start} · tracked locally</div>
+              </div>
+            )}
 
             <section className="how-it-works">
               <div className="how-card">
@@ -635,7 +670,14 @@ export default function App() {
                         </div>
                       </div>
                     )}
-                    {insight && <div style={{ marginTop: 12, fontSize: '0.9rem', whiteSpace: 'pre-wrap' }}>{typeof insight === 'string' ? insight : JSON.stringify(insight, null, 2)}</div>}
+                    {insight && (
+                      <div style={{ marginTop: 12 }}>
+                        <div style={{ fontSize: '0.9rem', whiteSpace: 'pre-wrap' }}>{typeof insight === 'string' ? insight : JSON.stringify(insight, null, 2)}</div>
+                        {typeof insight === 'object' && (
+                          <button className="btn" style={{ marginTop: 10 }} onClick={pinExperiment}>Pin 7-day experiment</button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
 
