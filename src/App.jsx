@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { onDeviceModel, cloudModel, hybridModel, firebaseConfigured } from './firebase';
-import { summarize, localPatterns, redact, parseQuickLog, coerceEntry, weekSeries } from './patterns';
+import { summarize, localPatterns, redact, parseQuickLog, coerceEntry, weekSeries, buildWhatIfPrompt } from './patterns';
 import ScrollStory from './ScrollStory';
 
 const STORE_KEY = 'localpatterns-entries';
@@ -71,6 +71,8 @@ export default function App() {
   const [allowFallback, setAllowFallback] = useState(false);
   const [ledger, setLedger] = useState([]);
   const [openRow, setOpenRow] = useState(null);
+  const [whatIf, setWhatIf] = useState('');
+  const [whatIfResult, setWhatIfResult] = useState('');
 
   const log = (e) => setLedger((l) => [{ t: new Date().toLocaleTimeString(), ...e }, ...l].slice(0, 20));
 
@@ -190,7 +192,7 @@ export default function App() {
     setInsight(null);
     setInsightRun(null);
     const start = performance.now();
-    const prompt = `Below is an anonymized aggregate of a person's private ${mode} log. Write 3-4 short bullet points describing the high-level patterns. Do not invent numbers.\n\n${JSON.stringify(summary)}`;
+    const prompt = `You are analyzing private ${mode} data that never left this device. Identify 3 meaningful patterns (not just percentages). For each, say what it implies for the person's week. Keep it short and concrete.\n\nData: ${JSON.stringify(summary)}`;
     try {
       const model = allowFallback ? hybridModel : onDeviceModel;
       if (!model) throw new Error('Firebase not configured');
@@ -200,7 +202,7 @@ export default function App() {
       setPatternsRun({ source, ms: Math.round(performance.now() - start) });
       log({
         where: source,
-        what: 'Summarized category shares',
+        what: 'Extracted meaningful patterns',
         sent: source === 'in_cloud' ? new Blob([prompt]).size : 0,
         payload: source === 'in_cloud' ? prompt : '',
       });
@@ -208,7 +210,7 @@ export default function App() {
       setPatterns(localPatterns(summary));
       setPatternsRun({ source: 'rules', ms: Math.round(performance.now() - start) });
       setError(allowFallback ? 'No model available. Showing local rules.' : 'On-device model unavailable. Showing local rules.');
-      log({ where: 'rules', what: 'Summarized category shares', sent: 0, payload: '' });
+      log({ where: 'rules', what: 'Extracted meaningful patterns', sent: 0, payload: '' });
     }
     setBusy('');
   };
@@ -220,7 +222,7 @@ export default function App() {
     const start = performance.now();
     try {
       if (!cloudModel) throw new Error('Firebase not configured');
-      const prompt = `You are a careful ${mode === 'finance' ? 'personal finance' : 'wellness'} coach. Using only these anonymized ${mode} patterns, return a one-line headline, exactly 3 insights (title, detail, one concrete action for this week) and 2 questions the user could ask ${mode === 'finance' ? 'a financial advisor' : 'a doctor'}. Do not diagnose or give medical or investment advice.\n\n${outbound}`;
+      const prompt = `You are a careful ${mode === 'finance' ? 'personal finance' : 'wellness'} coach. Using only these anonymized patterns the user already reviewed, give:\n1. A one-sentence headline\n2. Three insights, each with a title, a short explanation, and one specific action for this week\n3. Two thoughtful questions the user could ask a professional\nDo not diagnose or give investment advice.\n\nPatterns: ${outbound}`;
       const result = await cloudModel.generateContent(prompt);
       const raw = result.response.text().trim();
       let data = null;
@@ -232,6 +234,22 @@ export default function App() {
       log({ where: 'in_cloud', what: 'Reviewed patterns, redacted', sent: new Blob([prompt]).size, payload: outbound });
     } catch (err) {
       setError(`Cloud failed: ${err.message || err}`);
+    }
+    setBusy('');
+  };
+
+  const runWhatIf = async () => {
+    if (!whatIf.trim()) return;
+    setBusy('whatif');
+    setWhatIfResult('');
+    try {
+      const model = onDeviceModel || hybridModel;
+      if (!model) throw new Error('no model');
+      const r = await model.generateContent(buildWhatIfPrompt(mode, whatIf, summary));
+      setWhatIfResult(r.response.text().trim());
+      log({ where: 'on_device', what: 'What-if simulation', sent: 0, payload: '' });
+    } catch {
+      setWhatIfResult('Could not run simulation on this device.');
     }
     setBusy('');
   };
@@ -336,7 +354,7 @@ export default function App() {
               </div>
               <div className="how-card">
                 <h3>2. Extract on-device</h3>
-                <p>Gemini Nano (via Firebase AI Logic) summarizes coarse patterns. Exact amounts and notes stay local.</p>
+                <p>Gemini Nano (via Firebase AI Logic) finds meaningful patterns. Exact amounts and notes stay local.</p>
               </div>
               <div className="how-card">
                 <h3>3. Review then cloud</h3>
@@ -353,12 +371,12 @@ export default function App() {
                 <div className="obsidian-card">
                   <div className="step-badge">1</div>
                   <h3>On-device pattern extraction</h3>
-                  <p>Quick logs and coarse category shares are processed inside Chrome with Gemini Nano (ONLY_ON_DEVICE).</p>
+                  <p>Quick logs and deeper pattern analysis run inside Chrome with Gemini Nano (ONLY_ON_DEVICE).</p>
                 </div>
                 <div className="obsidian-card">
                   <div className="step-badge">2</div>
                   <h3>Reviewed cloud insights</h3>
-                  <p>You edit the extracted pattern summary before sending. Emails, numbers, and amounts are redacted before the cloud call.</p>
+                  <p>You edit the extracted pattern summary before sending. Sensitive details are redacted before the cloud call.</p>
                 </div>
               </div>
             </section>
@@ -430,7 +448,12 @@ export default function App() {
 
                 <div className="card">
                   <div className="card-label">Recent entries</div>
-                  {current.length === 0 && <div className="card-sub">No entries yet. Log something above.</div>}
+                  {current.length === 0 && (
+                    <div className="empty-state">
+                      <div className="big">No entries yet</div>
+                      <div>Log your first one above. Everything stays on this device.</div>
+                    </div>
+                  )}
                   {current.slice(0, 5).map((x) => (
                     <div key={x.id} className="row-item">
                       <span className="row-date">{x.date}</span>
@@ -439,6 +462,21 @@ export default function App() {
                       </span>
                     </div>
                   ))}
+                </div>
+
+                <div className="card">
+                  <div className="card-label">What-if (on-device)</div>
+                  <div className="form-row">
+                    <input
+                      placeholder={mode === 'finance' ? 'e.g. cut coffee to twice a week' : 'e.g. sleep 30 min earlier'}
+                      value={whatIf}
+                      onChange={(e) => setWhatIf(e.target.value)}
+                    />
+                    <button type="button" className="btn" onClick={runWhatIf} disabled={!!busy}>
+                      {busy === 'whatif' ? 'Thinking...' : 'Simulate'}
+                    </button>
+                  </div>
+                  {whatIfResult && <div className="hint" style={{ marginTop: 10 }}>{whatIfResult}</div>}
                 </div>
               </div>
 
@@ -459,7 +497,7 @@ export default function App() {
                     <button className="btn primary" style={{ marginTop: 10 }} onClick={getCloudInsight} disabled={!!busy}>
                       {busy === 'cloud' ? 'Sending...' : 'Get insights'}
                     </button>
-                    {insight && <div style={{ marginTop: 12, fontSize: '0.9rem' }}>{typeof insight === 'string' ? insight : JSON.stringify(insight, null, 2)}</div>}
+                    {insight && <div style={{ marginTop: 12, fontSize: '0.9rem', whiteSpace: 'pre-wrap' }}>{typeof insight === 'string' ? insight : JSON.stringify(insight, null, 2)}</div>}
                   </div>
                 )}
 
