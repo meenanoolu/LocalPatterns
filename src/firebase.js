@@ -1,10 +1,8 @@
 import { initializeApp } from "firebase/app";
 import { initializeAppCheck, ReCaptchaV3Provider } from "firebase/app-check";
 import { getAI, getGenerativeModel, GoogleAIBackend, InferenceMode, Schema } from "firebase/ai";
+import { getRemoteConfig, fetchAndActivate, getValue } from "firebase/remote-config";
 
-// Config comes from build-time env vars (see .env.example). Firebase web config values are
-// identifiers, not secrets, but keeping them out of source lets each deploy use its own
-// restricted key. Access is actually enforced by the API key restrictions + App Check.
 const env = import.meta.env;
 
 const firebaseConfig = {
@@ -23,8 +21,9 @@ export let appCheckMode = 'off';
 export let onDeviceModel = null;
 export let cloudModel = null;
 export let hybridModel = null;
+export let remoteConfig = null;
+export let cloudPromptVersion = '1.0';
 
-// Structured output for the cloud step so the UI can render cards instead of a text blob.
 export const insightSchema = Schema.object({
   properties: {
     headline: Schema.string(),
@@ -41,7 +40,6 @@ if (firebaseConfigured) {
   const app = initializeApp(firebaseConfig);
 
   if (env.VITE_APPCHECK_DEBUG === 'true') {
-    // Prints a debug token to the console; register it under App Check > Manage debug tokens.
     self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
     initializeAppCheck(app, {
       provider: new ReCaptchaV3Provider(env.VITE_RECAPTCHA_V3_SITE_KEY || 'unused-in-debug'),
@@ -58,10 +56,8 @@ if (firebaseConfigured) {
 
   const ai = getAI(app, { backend: new GoogleAIBackend() });
 
-  // Step 1: raw-log digest never leaves the browser. ONLY_ON_DEVICE guarantees no cloud fallback.
   onDeviceModel = getGenerativeModel(ai, { mode: InferenceMode.ONLY_ON_DEVICE });
 
-  // Step 2: only the user-reviewed, anonymized patterns go to the cloud model.
   const cloudName = env.VITE_CLOUD_MODEL || "gemini-2.5-flash";
   cloudModel = getGenerativeModel(ai, {
     mode: InferenceMode.ONLY_IN_CLOUD,
@@ -71,10 +67,18 @@ if (firebaseConfigured) {
     },
   });
 
-  // Opt-in only: the same coarse aggregate as step 1, but allowed to fall back to the cloud when
-  // Gemini Nano is missing. This is the SDK's hybrid mode; the user must switch it on.
   hybridModel = getGenerativeModel(ai, {
     mode: InferenceMode.PREFER_ON_DEVICE,
     inCloudParams: { model: cloudName },
+  });
+
+  remoteConfig = getRemoteConfig(app);
+  remoteConfig.settings = { minimumFetchIntervalMillis: 3600000 };
+  remoteConfig.defaultConfig = { cloud_prompt_version: '1.0' };
+
+  fetchAndActivate(remoteConfig).then(() => {
+    cloudPromptVersion = getValue(remoteConfig, 'cloud_prompt_version').asString() || '1.0';
+  }).catch(() => {
+    cloudPromptVersion = '1.0';
   });
 }
