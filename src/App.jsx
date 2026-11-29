@@ -53,6 +53,8 @@ const NANO_LABEL = {
   'checking…': 'checking',
 };
 
+const LEAK_RE = /\$\d+|\b\d+\.\d{2}\b|\b\d{1,2}\/\d{1,2}\b|starbucks|uber|headache|anxiety/gi;
+
 export default function App() {
   const [view, setView] = useState('home');
   const [entries, setEntries] = useState(loadEntries);
@@ -124,6 +126,15 @@ export default function App() {
 
   const mode = view === 'health' ? 'health' : 'finance';
   const isMode = view === 'finance' || view === 'health';
+
+  const leaks = useMemo(() => {
+    const matches = patterns.match(LEAK_RE);
+    return matches ? [...new Set(matches.map(m => m.toLowerCase()))] : [];
+  }, [patterns]);
+
+  const scrub = () => {
+    setPatterns(redact(patterns));
+  };
 
   const addEntry = (e) => {
     e.preventDefault();
@@ -224,12 +235,13 @@ export default function App() {
 
   const outbound = redact(patterns);
   const getCloudInsight = async () => {
+    if (!online) return;
     setBusy('cloud');
     setError('');
     const start = performance.now();
     try {
       if (!cloudModel) throw new Error('Firebase not configured');
-      const prompt = `You are a careful ${mode === 'finance' ? 'personal finance' : 'wellness'} coach. Using only these anonymized patterns the user already reviewed, give:\n1. A one-sentence headline\n2. Three insights, each with a title, a short explanation, and one specific action for this week\n3. Two thoughtful questions the user could ask a professional\nDo not diagnose or give investment advice.\n\nPatterns: ${outbound}`;
+      const prompt = `You are a careful ${mode === 'finance' ? 'personal finance' : 'wellness'} coach with knowledge of behavioral patterns. Using only these anonymized patterns the user already reviewed, give:\n1. A one-sentence headline that connects the pattern to a known behavioral or budgeting principle (e.g. decision fatigue, sleep debt, impulse triggers)\n2. Three insights, each with a title, a short explanation grounded in that principle, and one specific action for this week\n3. Two thoughtful questions the user could ask a professional\nDo not diagnose or give investment advice.\n\nPatterns: ${outbound}`;
       const result = await cloudModel.generateContent(prompt);
       const raw = result.response.text().trim();
       let data = null;
@@ -345,6 +357,8 @@ export default function App() {
   const totalSent = ledger.reduce((s, l) => s + (l.sent || 0), 0);
   const rawBytes = JSON.stringify(entries).length;
   const reduction = rawBytes > 0 ? Math.round((1 - totalSent / rawBytes) * 100) : 100;
+  const rawCount = entries.length;
+  const sentWords = outbound ? outbound.split(/\s+/).length : 0;
 
   return (
     <div className="app-shell">
@@ -366,9 +380,9 @@ export default function App() {
               <span className={`dot ${nano === 'available' ? 'ok' : ''}`} />
               Nano {nanoText}
             </span>
-            <span className="status-chip">
+            <span className="status-chip" title={online ? 'Cloud calls available' : 'On-device only. Cloud send disabled.'}>
               <span className={`dot ${online ? 'ok' : ''}`} />
-              {online ? 'Online' : 'Offline'}
+              {online ? 'Online' : 'Offline — Local AI'}
             </span>
           </div>
         </header>
@@ -572,9 +586,15 @@ export default function App() {
                   <div className="card">
                     <div className="card-label">Send reviewed patterns to cloud</div>
                     <textarea value={patterns} onChange={(e) => setPatterns(e.target.value)} rows={4} />
+                    {leaks.length > 0 && (
+                      <div style={{ marginTop: 8, padding: '8px 12px', background: '#fffbeb', borderRadius: 8, fontSize: '0.82rem', color: '#92400e' }}>
+                        Possible sensitive items: {leaks.join(', ')}
+                        <button type="button" className="btn" style={{ marginLeft: 8, padding: '4px 10px', fontSize: '0.78rem' }} onClick={scrub}>Scrub</button>
+                      </div>
+                    )}
                     <div style={{ marginTop: 10, display: 'flex', gap: 8 }}>
-                      <button className="btn primary" onClick={getCloudInsight} disabled={!!busy}>
-                        {busy === 'cloud' ? 'Sending...' : 'Get insights'}
+                      <button className="btn primary" onClick={getCloudInsight} disabled={!!busy || !online} title={!online ? 'Reconnect to send to cloud' : ''}>
+                        {busy === 'cloud' ? 'Sending...' : online ? 'Get insights' : 'Offline'}
                       </button>
                       <button className="btn" onClick={() => setShowDiff(!showDiff)}>Privacy diff</button>
                     </div>
@@ -597,6 +617,10 @@ export default function App() {
                 <div className="card">
                   <div className="card-label">Privacy</div>
                   <div className="card-sub">{reduction}% of data kept local · {totalSent} B sent</div>
+                  <div style={{ marginTop: 10, fontSize: '0.85rem', color: 'var(--ink-muted)' }}>
+                    A standard cloud app would have uploaded {rawCount} raw logs.<br />
+                    LocalPatterns sent {sentWords} words (0 raw amounts).
+                  </div>
                   <button className="btn" style={{ marginTop: 10 }} onClick={exportProof}>Export proof</button>
                 </div>
               </div>
