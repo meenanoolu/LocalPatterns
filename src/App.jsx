@@ -69,6 +69,7 @@ export default function App() {
   const [quickRun, setQuickRun] = useState(null);
   const [allowFallback, setAllowFallback] = useState(false);
   const [ledger, setLedger] = useState([]);
+  const [openRow, setOpenRow] = useState(null);
   const log = (e) => setLedger((l) => [{ t: new Date().toLocaleTimeString(), ...e }, ...l].slice(0, 20));
 
   useEffect(() => {
@@ -135,7 +136,7 @@ export default function App() {
     setQuick('');
     const ms = Math.round(performance.now() - start);
     setQuickRun({ source, ms });
-    log({ where: source === 'rules' ? 'rules' : 'on_device', what: `Parsed ${text.length} chars of free text`, sent: 0 });
+    log({ where: source === 'rules' ? 'rules' : 'on_device', what: `Parsed ${text.length} chars of free text`, sent: 0, payload: '' });
     setBusy('');
   };
 
@@ -159,12 +160,12 @@ export default function App() {
       const source = result.response.inferenceSource || 'on_device';
       setPatterns(result.response.text().trim());
       setPatternsRun({ source, ms: Math.round(performance.now() - start) });
-      log({ where: source, what: 'Summarized category shares', sent: source === 'in_cloud' ? new Blob([prompt]).size : 0 });
+      log({ where: source, what: 'Summarized category shares', sent: source === 'in_cloud' ? new Blob([prompt]).size : 0, payload: source === 'in_cloud' ? prompt : '' });
     } catch (err) {
       setPatterns(localPatterns(summary));
       setPatternsRun({ source: 'rules', ms: Math.round(performance.now() - start) });
       setError(allowFallback ? 'No model available. Showing local rules.' : 'Nano unavailable. Showing local rules. (Optional: allow cloud fallback for the coarse summary.)');
-      log({ where: 'rules', what: 'Summarized category shares', sent: 0 });
+      log({ where: 'rules', what: 'Summarized category shares', sent: 0, payload: '' });
     }
     setBusy('');
   };
@@ -182,7 +183,7 @@ export default function App() {
       try { data = JSON.parse(raw); } catch {}
       setInsight(data && Array.isArray(data.insights) ? data : raw);
       setInsightRun({ source: result.response.inferenceSource || 'in_cloud', ms: Math.round(performance.now() - start) });
-      log({ where: 'in_cloud', what: 'Reviewed patterns, redacted', sent: new Blob([prompt]).size });
+      log({ where: 'in_cloud', what: 'Reviewed patterns, redacted', sent: new Blob([prompt]).size, payload: outbound });
     } catch (err) {
       setError(`Cloud failed: ${err.message || err}`);
     }
@@ -199,6 +200,9 @@ export default function App() {
   const resetDemo = () => { if (window.confirm('Reset to sample demo data?')) { save(SAMPLES); setPatterns(''); setInsight(null); } };
 
   const nanoText = NANO_LABEL[nano] || nano;
+  const totalSent = ledger.reduce((s, l) => s + (l.sent || 0), 0);
+  const rawBytes = JSON.stringify(entries).length;
+  const reduction = rawBytes > 0 ? Math.round((1 - totalSent / rawBytes) * 100) : 100;
 
   return (
     <div className="app">
@@ -396,16 +400,28 @@ export default function App() {
 
         <div className="add-card ledger">
           <div className="section-title">Privacy ledger (this session)</div>
+          <div className="shield">
+            <span>0 raw entries sent</span>
+            <span>{reduction}% data stayed local</span>
+            <span>{totalSent} B sent to cloud</span>
+          </div>
           <div className="ledger-totals">
             <div><b>{entries.length}</b><span>entries stored on this device</span></div>
             <div><b>{ledger.filter((l) => l.where === 'on_device').length}</b><span>on-device Nano calls</span></div>
             <div><b>{ledger.filter((l) => l.where === 'in_cloud').length}</b><span>cloud calls</span></div>
-            <div><b>{ledger.reduce((s, l) => s + l.sent, 0)} B</b><span>total sent to cloud</span></div>
+            <div><b>{totalSent} B</b><span>total sent to cloud</span></div>
           </div>
           {ledger.length === 0 ? <div className="muted">No AI calls yet.</div> : ledger.map((l, i) => (
-            <div key={i} className="row-item">
-              <span>{l.t}</span><span>{l.what}</span>
-              <span className={`pill ${l.where === 'in_cloud' ? 'cloud' : ''}`}>{SOURCE_LABEL[l.where] || l.where} · {l.sent} B sent</span>
+            <div key={i}>
+              <div className="row-item" onClick={() => setOpenRow(openRow === i ? null : i)}>
+                <span>{l.t}</span><span>{l.what}</span>
+                <span className={`pill ${l.where === 'in_cloud' ? 'cloud' : ''}`}>{SOURCE_LABEL[l.where] || l.where} · {l.sent} B sent</span>
+              </div>
+              {openRow === i && (
+                <div className="row-detail">
+                  {l.payload ? <pre>{l.payload}</pre> : <span>0 bytes sent — stayed on-device</span>}
+                </div>
+              )}
             </div>
           ))}
         </div>
