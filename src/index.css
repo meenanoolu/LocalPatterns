@@ -252,3 +252,9 @@ input, textarea, select {
 input:focus, textarea:focus, select:focus {
   outline: none; border-color: #10b981;
 }
+
+@media (max-width: 700px) {
+  .nav-status .status-chip:not(:first-child) { display: none; }
+  .pill-nav { flex-wrap: wrap; }
+  .nav-links { order: 3; width: 100%; justify-content: center; margin-top: 8px; }
+}
