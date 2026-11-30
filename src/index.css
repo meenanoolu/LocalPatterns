@@ -257,3 +257,13 @@ input:focus, textarea:focus, select:focus {
   .pill-nav { flex-wrap: wrap; }
   .nav-links { order: 3; width: 100%; justify-content: center; margin-top: 8px; }
 }
+
+.consent {
+  margin-top: 12px; padding: 12px 14px; border-radius: 12px;
+  background: #f5f3ff; border: 1px solid #ddd6fe; font-size: 0.85rem; color: #3b0764;
+}
+.consent pre {
+  margin: 8px 0; padding: 8px; max-height: 160px; overflow: auto; white-space: pre-wrap;
+  background: white; border-radius: 8px; font-size: 0.75rem; color: var(--ink);
+}
+.consent-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }

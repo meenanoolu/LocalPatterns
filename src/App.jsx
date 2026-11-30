@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { onDeviceModel, cloudModel, hybridModel, plainCloudModel, firebaseConfigured, cloudPromptVersion } from './firebase';
-import { summarize, localPatterns, redact, parseQuickLog, coerceEntry, weekSeries, buildWhatIfPrompt, STORY_ENTRIES } from './patterns';
+import { summarize, localPatterns, parseQuickLog, coerceEntry, weekSeries, buildWhatIfPrompt, coarseSummary, STORY_ENTRIES } from './patterns';
+import { scanSensitive, redactText, collectPrivateTerms, collectLabelTerms, applyPrivacyLevel } from './privacy';
 import ScrollStory from './ScrollStory';
 
 const STORE_KEY = 'localpatterns-entries';
@@ -39,13 +40,17 @@ function loadGoals() {
   return { finance: 400, health: 5 };
 }
 
-function loadExperiment() {
+// Experiments are kept per tab: { finance: {...}, health: {...} }.
+function loadExperiments() {
   try {
-    const saved = localStorage.getItem(EXPERIMENT_KEY);
-    if (saved) return JSON.parse(saved);
+    const saved = JSON.parse(localStorage.getItem(EXPERIMENT_KEY) || 'null');
+    if (saved && saved.title) return { [saved.mode || 'finance']: saved }; // older single-experiment format
+    if (saved && typeof saved === 'object') return saved;
   } catch {}
-  return null;
+  return {};
 }
+
+const CONSENT_KEY = 'localpatterns-cloud-consent';
 
 const SOURCE_LABEL = {
   on_device: 'On-device',
@@ -62,13 +67,13 @@ const NANO_LABEL = {
   'checking…': 'checking',
 };
 
-const LEAK_RE = /\$\d+|\b\d+\.\d{2}\b|starbucks|uber|mcdonalds|walmart|headache|anxiety|depression|migraine/gi;
-
 export default function App() {
   const [view, setView] = useState('home');
   const [entries, setEntries] = useState(loadEntries);
   const [goals, setGoals] = useState(loadGoals);
-  const [experiment, setExperiment] = useState(loadExperiment);
+  const [experiments, setExperiments] = useState(loadExperiments);
+  const [cloudConsent, setCloudConsent] = useState(() => localStorage.getItem(CONSENT_KEY) === 'yes');
+  const [askConsent, setAskConsent] = useState('');
   const [form, setForm] = useState({ amount: '', category: '', note: '', symptom: '', severity: 5 });
   const [patterns, setPatterns] = useState('');
   const [patternsRun, setPatternsRun] = useState(null);
@@ -122,9 +127,8 @@ export default function App() {
   }, [goals]);
 
   useEffect(() => {
-    if (experiment) localStorage.setItem(EXPERIMENT_KEY, JSON.stringify(experiment));
-    else localStorage.removeItem(EXPERIMENT_KEY);
-  }, [experiment]);
+    localStorage.setItem(EXPERIMENT_KEY, JSON.stringify(experiments));
+  }, [experiments]);
 
   const save = (list) => {
     setEntries(list);
@@ -150,26 +154,65 @@ export default function App() {
   const mode = view === 'health' ? 'health' : 'finance';
   const isMode = view === 'finance' || view === 'health';
 
-  const leaks = useMemo(() => {
-    const matches = patterns.match(LEAK_RE);
-    return matches ? [...new Set(matches.map(m => m.toLowerCase()))] : [];
-  }, [patterns]);
+  // Words from private notes, and the user's own labels, drive redaction.
+  const privacyOpts = useMemo(() => {
+    const privateTerms = collectPrivateTerms(entries);
+    return { privateTerms, labelTerms: collectLabelTerms(entries, privateTerms) };
+  }, [entries]);
 
-  const scrub = () => {
-    let cleaned = redact(patterns);
-    cleaned = cleaned.replace(/\b(headaches?|migraines?|anxiety|depression|mcdonalds|walmart|starbucks|uber)\b/gi, '[redacted]');
-    setPatterns(cleaned);
+  // Same scanner as the redaction, so Scrub always clears what is flagged.
+  const leaks = useMemo(() => {
+    const seen = new Map();
+    scanSensitive(patterns, { ...privacyOpts, hideHealth: true }).found.forEach((f) => {
+      const key = f.text.toLowerCase();
+      if (!seen.has(key)) seen.set(key, `${f.text} (${f.type})`);
+    });
+    return [...seen.values()];
+  }, [patterns, privacyOpts]);
+
+  const scrub = async () => {
+    let extraTerms = [];
+    // When Nano is ready, it also looks for names and places the rules miss. Runs on-device.
+    if (onDeviceModel && nano === 'available') {
+      setBusy('scrub');
+      try {
+        const r = await onDeviceModel.generateContent(`List every personal name, place, street, organization or merchant in the text. Reply with only a JSON array of strings, or [] if there are none.\n\nText: ${patterns}`);
+        const arr = JSON.parse(r.response.text().replace(/```json|```/g, '').trim());
+        if (Array.isArray(arr)) {
+          extraTerms = arr.filter((t) => typeof t === 'string' && t.length < 40 && !privacyOpts.labelTerms.has(t.toLowerCase()));
+        }
+        log({ where: 'on_device', what: 'Nano checked for names and places', sent: 0, payload: '' });
+      } catch {}
+      setBusy('');
+    }
+    setPatterns(scanSensitive(patterns, { ...privacyOpts, hideHealth: true, extraTerms }).out);
   };
+
+  const experiment = experiments[mode] || null;
 
   const pinExperiment = () => {
     if (!insight || typeof insight !== 'object') return;
     const exp = {
+      mode,
       title: insight.experiment || insight.headline || '7-day experiment',
       actions: (insight.insights || []).slice(0, 3).map(i => i.action || i.title),
       start: new Date().toISOString().slice(0, 10),
       days: 7,
     };
-    setExperiment(exp);
+    setExperiments((all) => ({ ...all, [mode]: exp }));
+  };
+
+  // Without Nano, PREFER_ON_DEVICE runs in the cloud. Ask once before that happens.
+  // "Force cloud" is an explicit choice, so it doesn't ask.
+  const needsConsent = () => !allowFallback && nano !== 'available' && !cloudConsent;
+
+  const allowCloud = () => {
+    localStorage.setItem(CONSENT_KEY, 'yes');
+    setCloudConsent(true);
+    const pending = askConsent;
+    setAskConsent('');
+    if (pending === 'extract') extractPatterns(true);
+    if (pending === 'whatif') runWhatIf(true);
   };
 
   const startVoice = () => {
@@ -253,8 +296,8 @@ export default function App() {
     let source = 'rules';
     try {
       if (!onDeviceModel) throw new Error('not configured');
-      const r = await onDeviceModel.generateContent(`Extract one ${mode} log entry from the text. Reply with only JSON shaped like ${shape}.\n\nText: ${text}`);
-      parsed = coerceEntry(r.response.text(), mode);
+      const r = await onDeviceModel.generateContent(`Extract one ${mode} log entry from the text. Use a short generic ${mode === 'finance' ? 'category such as Coffee, Dining, Groceries, Transport, Bills, Shopping' : 'symptom such as Headache, Migraine, Tired, Back pain, Poor sleep, Stress'}. Never include people's names, places or shop names. Reply with only JSON shaped like ${shape}.\n\nText: ${text}`);
+      parsed = coerceEntry(r.response.text(), mode, text);
       if (parsed) source = r.response.inferenceSource || 'on_device';
     } catch {}
     if (!parsed) {
@@ -286,30 +329,37 @@ export default function App() {
   const totalSpend = weekFin.reduce((s, x) => s + (x.amount || 0), 0);
   const avgSev = weekHea.length ? (weekHea.reduce((s, x) => s + (x.severity || 0), 0) / weekHea.length).toFixed(1) : 0;
   const goal = goals[mode] || 0;
-  const progress = mode === 'finance'
-    ? Math.min(100, Math.round((totalSpend / (goal || 1)) * 100))
-    : Math.min(100, Math.round((avgSev / (goal || 1)) * 100));
+  // Not capped, so going over budget shows as e.g. 143%.
+  const progress = Math.round((totalSpend / (goal || 1)) * 100);
 
-  const extractPatterns = async () => {
+  // Category names are cleaned too, so a name typed into a label can't leak.
+  const coarse = useMemo(() => coarseSummary(summary, privacyOpts), [summary, privacyOpts]);
+
+  const useLocalRules = () => {
+    setAskConsent('');
+    setPatterns(localPatterns(summary));
+    setPatternsRun({ source: 'rules', ms: 0 });
+    log({ where: 'rules', what: 'Extracted patterns with local rules', sent: 0, payload: '' });
+  };
+
+  const extractPatterns = async (consented = false) => {
+    if (!consented && needsConsent()) {
+      setAskConsent('extract');
+      return;
+    }
     setBusy('extract');
     setError('');
     setInsight(null);
     setInsightRun(null);
     setWhyResult('');
     const start = performance.now();
-    const coarse = {
-        categories: summary.classes.map(c => ({ name: c.name, share: c.share })),
-        trend: summary.trend,
-        count: summary.count,
-        correlations: summary.correlations || []
-      };
-      const prompt = `You are analyzing private ${mode} data that never left this device. Identify 3 meaningful patterns from these rounded shares and trends only. Do not invent exact amounts. Keep it short and concrete.\n\nData: ${JSON.stringify(coarse)}`;
+    const prompt = `You are analyzing private ${mode} data that never left this device. Identify 3 meaningful patterns from these rounded shares and trends only. Do not invent exact amounts. Do not use markdown. Keep it short and concrete.\n\nData: ${JSON.stringify(coarse)}`;
     try {
       const model = allowFallback ? plainCloudModel : hybridModel;
       if (!model) throw new Error('Firebase not configured');
       const result = await model.generateContent(prompt);
       const source = result.response.inferenceSource || 'on_device';
-      setPatterns(result.response.text().trim());
+      setPatterns(result.response.text().replace(/\*\*/g, '').trim());
       setPatternsRun({ source, ms: Math.round(performance.now() - start) });
       if (source === 'in_cloud') setNetworkCount(c => c + 1);
       log({
@@ -327,14 +377,9 @@ export default function App() {
     setBusy('');
   };
 
-  const applyPrivacy = (text) => {
-    if (!text) return '';
-    let out = redact(text);
-    if (privacyLevel >= 2) out = out.replace(/\b\d+%/g, '[share]');
-    if (privacyLevel >= 3) out = out.replace(/\b[A-Za-z]{4,}\b/g, '[category]');
-    return out;
-  };
-  const outbound = applyPrivacy(patterns);
+  // Names, places, merchants, contact details and amounts are always removed.
+  // Health terms are removed when the user presses Scrub.
+  const outbound = applyPrivacyLevel(redactText(patterns.replace(/\*\*/g, ''), privacyOpts), privacyLevel);
   const getCloudInsight = async () => {
     if (!online) return;
     setBusy('cloud');
@@ -359,16 +404,29 @@ export default function App() {
     setBusy('');
   };
 
-  const runWhatIf = async () => {
+  const runWhatIf = async (consented = false) => {
     if (!whatIf.trim()) return;
+    if (!consented && needsConsent()) {
+      setAskConsent('whatif');
+      return;
+    }
     setBusy('whatif');
     setWhatIfResult('');
     try {
-      const model = hybridModel;
+      const model = allowFallback ? plainCloudModel : hybridModel;
       if (!model) throw new Error('no model');
-      const r = await model.generateContent(buildWhatIfPrompt(mode, whatIf, summary));
-      setWhatIfResult(r.response.text().trim());
-      log({ where: 'on_device', what: 'What-if simulation', sent: 0, payload: '' });
+      // Only coarse shares and a redacted question, because this can run in the cloud.
+      const prompt = buildWhatIfPrompt(mode, redactText(whatIf, privacyOpts), coarse);
+      const r = await model.generateContent(prompt);
+      const source = r.response.inferenceSource || 'on_device';
+      setWhatIfResult(r.response.text().replace(/\*\*/g, '').trim());
+      if (source === 'in_cloud') setNetworkCount((c) => c + 1);
+      log({
+        where: source,
+        what: 'What-if simulation',
+        sent: source === 'in_cloud' ? new Blob([prompt]).size : 0,
+        payload: source === 'in_cloud' ? prompt : '',
+      });
     } catch {
       setWhatIfResult('Could not run simulation on this device.');
     }
@@ -446,7 +504,7 @@ export default function App() {
       save([]);
       setPatterns('');
       setInsight(null);
-      setExperiment(null);
+      setExperiments({});
     }
   };
 
@@ -582,9 +640,9 @@ export default function App() {
                       {mode === 'finance' ? `$${totalSpend.toFixed(0)}` : avgSev}
                     </div>
                     <div style={{fontSize: '0.85rem', color: '#6b7280'}}>
-                      {mode === 'finance' 
-                        ? `spent this week · ${progress}% of $${goal} budget` 
-                        : `avg severity · ${progress > 100 ? 'above' : progress + '% of'} goal`}
+                      {mode === 'finance'
+                        ? `spent in the last 7 days · ${progress}% of $${goal} budget${progress > 100 ? ' (over)' : ''}`
+                        : `avg severity in the last 7 days · goal ${goal} or lower${Number(avgSev) > goal ? ' (above goal)' : ' (on track)'}`}
                     </div>
                   </div>
                   {experiment && (
@@ -597,13 +655,15 @@ export default function App() {
                 </div>
               </div>
               {nano !== 'available' && (
-                <div className="card" style={{background: '#fffbeb', border: '1px solid #fde68a'}}>
+                <div className="card" style={{gridColumn: '1 / -1', background: '#fffbeb', border: '1px solid #fde68a', padding: '12px 20px'}}>
                   <div className="card-label">Nano status</div>
                   <div style={{fontSize: '0.9rem'}}>
                     Gemini Nano is currently <b>{nano}</b>.
                     {allowFallback
-                      ? ' Force cloud is on — patterns will come from the cloud.'
-                      : ' Patterns will use the cloud automatically when you extract.'}
+                      ? ' Force cloud is on, so patterns will come from the cloud.'
+                      : cloudConsent
+                        ? ' Patterns will use the cloud automatically (you allowed this).'
+                        : ' You will be asked before anything is sent to the cloud.'}
                   </div>
                 </div>
               )}
@@ -660,8 +720,17 @@ export default function App() {
                 <div className="card-label">What-if</div>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <input value={whatIf} onChange={(e) => setWhatIf(e.target.value)} placeholder="What if I cut coffee?" />
-                  <button className="btn" onClick={runWhatIf} disabled={!!busy}>Ask</button>
+                  <button className="btn" onClick={() => runWhatIf()} disabled={!!busy}>Ask</button>
                 </div>
+                {askConsent === 'whatif' && (
+                  <div className="consent">
+                    Gemini Nano isn't available in this browser. To answer, the app would send your question (with names and amounts removed) and rounded category shares to Gemini in the cloud.
+                    <div className="consent-actions">
+                      <button className="btn primary" onClick={allowCloud}>Allow cloud</button>
+                      <button className="btn" onClick={() => setAskConsent('')}>Not now</button>
+                    </div>
+                  </div>
+                )}
                 {whatIfResult && <div className="hint" style={{ marginTop: 10 }}>{whatIfResult}</div>}
               </div>
             </div>
@@ -702,9 +771,19 @@ export default function App() {
                 </div>
 
                 <div className="card-label">Extract patterns</div>
-                <button className="btn primary" onClick={extractPatterns} disabled={!!busy}>
-                  {busy === 'extract' ? 'Extracting...' : 'Extract on-device'}
+                <button className="btn primary" onClick={() => extractPatterns()} disabled={!!busy}>
+                  {busy === 'extract' ? 'Extracting...' : nano === 'available' && !allowFallback ? 'Extract on-device' : 'Extract patterns'}
                 </button>
+                {askConsent === 'extract' && (
+                  <div className="consent">
+                    <b>Gemini Nano isn't available in this browser.</b> To find patterns, the app can send this to Gemini in the cloud. No amounts, notes or names are included:
+                    <pre>{JSON.stringify(coarse, null, 2)}</pre>
+                    <div className="consent-actions">
+                      <button className="btn primary" onClick={allowCloud}>Allow cloud</button>
+                      <button className="btn" onClick={useLocalRules}>Use local rules only</button>
+                    </div>
+                  </div>
+                )}
                 {patterns && (
                     <div style={{ marginTop: 12 }}>
                       <div style={{display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8}}>
@@ -759,7 +838,8 @@ export default function App() {
                   {leaks.length > 0 && (
                     <div style={{ marginTop: 8, padding: '8px 12px', background: '#fffbeb', borderRadius: 8, fontSize: '0.82rem', color: '#92400e' }}>
                       Possible sensitive items: {leaks.join(', ')}
-                      <button type="button" className="btn" style={{ marginLeft: 8, padding: '4px 10px', fontSize: '0.78rem' }} onClick={scrub}>Scrub</button>
+                      <button type="button" className="btn" style={{ marginLeft: 8, padding: '4px 10px', fontSize: '0.78rem' }} onClick={scrub} disabled={busy === 'scrub'}>{busy === 'scrub' ? 'Checking…' : 'Scrub'}</button>
+                      <div style={{ marginTop: 4 }}>Names, places, merchants, contact details and amounts are removed before sending. Scrub also hides health terms.</div>
                     </div>
                   )}
                   <div style={{ marginTop: 10, display: 'flex', gap: 8 }}>

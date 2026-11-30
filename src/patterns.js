@@ -1,3 +1,5 @@
+import { redactText, cleanLabel } from './privacy.js';
+
 export function summarize(entries, mode) {
   const list = entries.filter((x) => x.type === mode);
   if (!list.length) return { classes: [], trend: 'stable', count: 0, avg: 0, correlations: [] };
@@ -86,32 +88,47 @@ export function localPatterns(summary) {
   return text;
 }
 
-export function redact(text) {
-  if (!text) return '';
-  let out = String(text);
-
-  // Emails
-  out = out.replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[email]');
-
-  // Phone-like numbers
-  out = out.replace(/\b\d{3}[-.\s]?\d{3}[-.\s]?\d{4}\b/g, '[phone]');
-
-  // Specific dollar amounts (keep category context)
-  out = out.replace(/\$\s*\d+(?:\.\d{2})?/g, '[amount]');
-  out = out.replace(/\b\d+(?:\.\d{2})?\s*(?:dollars|usd|rs|\u20b9)/gi, '[amount]');
-
-  // Keep relative percentages and counts
-  // Only redact long sequences of digits that look like IDs or exact large amounts
-  out = out.replace(/\b\d{5,}\b/g, '[id]');
-
-  // Common merchant / name leaks (conservative)
-  out = out.replace(/\b(starbucks|uber|amazon|swiggy|zomato|netflix)\b/gi, '[merchant]');
-
-  // Proper names that are likely personal (two capitalized words in a row)
-  out = out.replace(/\b[A-Z][a-z]+\s+[A-Z][a-z]+\b/g, '[name]');
-
-  return out.trim();
+// Kept for existing callers. See privacy.js for the full scanner.
+export function redact(text, opts) {
+  return redactText(text, opts);
 }
+
+// Free text is mapped to a generic label so names, places and merchants
+// typed into a quick log never become a category or symptom name.
+// Order matters: the first rule that matches wins.
+const FINANCE_RULES = [
+  ['Coffee', /\b(coffee|latte|cappuccino|espresso|americano|mocha|cafe|café|starbucks|tea|chai)\b/],
+  ['Dining', /\b(mcdonald'?s?|kfc|burger|pizza|domino'?s?|subway|restaurant|dinner|lunch|breakfast|brunch|ate|eat|food|meal|takeout|zomato|swiggy|doordash)\b/],
+  ['Groceries', /\b(grocer(y|ies)|supermarket|vegetables|fruit|bigbasket|blinkit|zepto|instacart|walmart|costco)\b/],
+  ['Transport', /\b(uber|ola|lyft|taxi|cab|bus|metro|train|fuel|petrol|diesel|gas|parking|toll|auto)\b/],
+  ['Bills', /\b(rent|electricity|water bill|bill|bills|internet|wifi|broadband|recharge|insurance)\b/],
+  ['Entertainment', /\b(netflix|spotify|movie|movies|cinema|concert|game|games|subscription)\b/],
+  ['Shopping', /\b(amazon|flipkart|myntra|shopping|clothes|shoes|zara|ikea|gift)\b/],
+  ['Health', /\b(pharmacy|medicine|medicines|doctor|hospital|clinic|gym|dentist)\b/],
+  ['Travel', /\b(flight|hotel|airbnb|travel|trip)\b/],
+];
+
+const SYMPTOM_RULES = [
+  ['Migraine', /\bmigraines?\b/],
+  ['Headache', /\b(headaches?|head ?ache)\b/],
+  ['Back pain', /\b(back ?pain|backache|lower back)\b/],
+  ['Neck pain', /\bneck( pain)?\b/],
+  ['Joint pain', /\b(joint pain|knee pain|joints?)\b/],
+  ['Poor sleep', /\b(poor sleep|insomnia|couldn'?t sleep|can'?t sleep|slept badly|no sleep|bad sleep)\b/],
+  ['Tired', /\b(tired|fatigue|fatigued|exhausted|drained|low energy)\b/],
+  ['Nausea', /\b(nausea|nauseous|vomit\w*)\b/],
+  ['Stomach ache', /\b(stomach|bloat\w*|indigestion|acidity|cramps?)\b/],
+  ['Anxiety', /\b(anxiety|anxious|panic)\b/],
+  ['Stress', /\b(stress|stressed|overwhelmed)\b/],
+  ['Low mood', /\b(low mood|sad|down|depressed)\b/],
+  ['Dizziness', /\b(dizzy|dizziness|lightheaded)\b/],
+  ['Sore throat', /\bsore throat\b/],
+  ['Cold', /\b(cold|runny nose|sneez\w*|cough\w*)\b/],
+  ['Fever', /\bfever\b/],
+  ['Allergy', /\ballerg\w*\b/],
+];
+
+const pick = (rules, t) => (rules.find(([, re]) => re.test(t)) || [])[0];
 
 export function parseQuickLog(text, mode) {
   const t = text.toLowerCase().trim();
@@ -121,31 +138,26 @@ export function parseQuickLog(text, mode) {
     const amountMatch = t.match(/(\d+(?:\.\d+)?)/);
     if (!amountMatch) return null;
     const amount = Number(amountMatch[1]);
-
-    let category = 'Other';
-    const after = t.slice(amountMatch.index + amountMatch[0].length);
-    const words = after.replace(/\b(spent|on|with|for|at|the|a|an)\b/gi, '').trim().split(/\s+/).filter(Boolean);
-    if (words.length) {
-      category = words.slice(0, 2).join(' ');
-      category = category.charAt(0).toUpperCase() + category.slice(1);
-    }
-    return { amount, category };
+    return { amount, category: pick(FINANCE_RULES, t) || 'Other' };
   }
 
-  const sevMatch = t.match(/(\d+)\s*\/?\s*10/);
-  const severity = sevMatch ? Math.min(10, Math.max(1, Number(sevMatch[1]))) : 5;
-  let symptom = t.replace(/\d+\s*\/?\s*10/, '').replace(/severity|level|out of/gi, '').trim();
-  if (!symptom) symptom = 'Note';
-  symptom = symptom.split(/\s+/).slice(0, 3).join(' ');
-  symptom = symptom.charAt(0).toUpperCase() + symptom.slice(1);
-  return { symptom, severity };
+  const sevMatch = t.match(/(\d+)\s*\/\s*10\b|\b(\d+)\s*(?:out of|of)\s*10\b/);
+  const sev = sevMatch ? Number(sevMatch[1] || sevMatch[2]) : 5;
+  const severity = Math.min(10, Math.max(1, sev));
+  return { symptom: pick(SYMPTOM_RULES, t) || 'Other', severity };
 }
 
-export function coerceEntry(raw, mode) {
+export function coerceEntry(raw, mode, sourceText = '') {
   try {
     const o = JSON.parse(raw.replace(/```json|```/g, '').trim());
-    if (mode === 'finance' && o.amount) return { amount: Number(o.amount), category: o.category || 'Other' };
-    if (mode === 'health' && o.symptom) return { symptom: o.symptom, severity: Number(o.severity) || 5 };
+    // Re-map the model's label to a generic one so a name can't slip through.
+    const known = (label, rules) => pick(rules, String(label || '').toLowerCase()) || pick(rules, sourceText.toLowerCase());
+    if (mode === 'finance' && Number(o.amount) > 0) {
+      return { amount: Number(o.amount), category: known(o.category, FINANCE_RULES) || 'Other' };
+    }
+    if (mode === 'health' && o.symptom) {
+      return { symptom: known(o.symptom, SYMPTOM_RULES) || 'Other', severity: Math.min(10, Math.max(1, Number(o.severity) || 5)) };
+    }
   } catch {}
   return null;
 }
@@ -162,8 +174,19 @@ export function weekSeries(entries, mode) {
   return days;
 }
 
-export function buildWhatIfPrompt(mode, change, summary) {
-  return `The user is considering a change: \"${change}\". Based only on these anonymized local patterns and correlations, estimate the likely impact in 1-2 short sentences. Do not invent specific dollar amounts or medical advice.\n\nPatterns: ${JSON.stringify(summary)}`;
+// Only shares, trend and count. Never exact totals or averages, because this
+// prompt can reach the cloud when Nano is unavailable.
+export function coarseSummary(summary, labelOpts) {
+  return {
+    categories: summary.classes.map((c) => ({ name: cleanLabel(c.name, labelOpts), share: c.share })),
+    trend: summary.trend,
+    count: summary.count,
+    correlations: (summary.correlations || []).map((c) => redactText(c, labelOpts)),
+  };
+}
+
+export function buildWhatIfPrompt(mode, change, coarse) {
+  return `The user is considering a change: "${change}". Based only on these anonymized ${mode} patterns, estimate the likely impact in 1-2 short sentences. Do not invent specific amounts or give medical advice.\n\nPatterns: ${JSON.stringify(coarse)}`;
 }
 
 export function buildPrivacyReceipt(rawEntry, outboundPayload) {

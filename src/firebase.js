@@ -41,7 +41,11 @@ export const insightSchema = Schema.object({
 if (firebaseConfigured) {
   const app = initializeApp(firebaseConfig);
 
-  if (env.VITE_APPCHECK_DEBUG === 'true') {
+  // A real reCAPTCHA v3 key always wins in production builds, even if the
+  // debug flag is still set in .env. Debug tokens are for local dev, or when
+  // no key exists yet.
+  const useDebug = env.VITE_APPCHECK_DEBUG === 'true' && (env.DEV || !env.VITE_RECAPTCHA_V3_SITE_KEY);
+  if (useDebug) {
     self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
     initializeAppCheck(app, {
       provider: new ReCaptchaV3Provider(env.VITE_RECAPTCHA_V3_SITE_KEY || 'unused-in-debug'),
