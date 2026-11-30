@@ -202,7 +202,6 @@ body {
 
 @media (max-width: 800px) {
   .mode-layout { grid-template-columns: 1fr; }
-  .nav-links { display: none; }
 }
 
 .stack {
