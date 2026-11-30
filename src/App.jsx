@@ -111,7 +111,10 @@ export default function App() {
     (async () => {
       try {
         if (!window.LanguageModel) return setNano('not supported');
-        setNano(await window.LanguageModel.availability());
+        // Same English text options the Firebase AI Logic SDK uses, so Chrome
+        // doesn't warn about a missing output language.
+        const english = [{ type: 'text', languages: ['en'] }];
+        setNano(await window.LanguageModel.availability({ expectedInputs: english, expectedOutputs: english }));
       } catch {
         setNano('unavailable');
       }
@@ -203,8 +206,8 @@ export default function App() {
   };
 
   // Without Nano, PREFER_ON_DEVICE runs in the cloud. Ask once before that happens.
-  // "Force cloud" is an explicit choice, so it doesn't ask.
-  const needsConsent = () => !allowFallback && nano !== 'available' && !cloudConsent;
+  // "Force cloud" simulates a browser without Nano, so it asks too.
+  const needsConsent = () => (allowFallback || nano !== 'available') && !cloudConsent;
 
   const allowCloud = () => {
     localStorage.setItem(CONSENT_KEY, 'yes');
@@ -660,7 +663,7 @@ export default function App() {
                   <div style={{fontSize: '0.9rem'}}>
                     Gemini Nano is currently <b>{nano}</b>.
                     {allowFallback
-                      ? ' Force cloud is on, so patterns will come from the cloud.'
+                      ? ` Force cloud is on, so patterns will come from the cloud${cloudConsent ? '' : ' after you allow it'}.`
                       : cloudConsent
                         ? ' Patterns will use the cloud automatically (you allowed this).'
                         : ' You will be asked before anything is sent to the cloud.'}

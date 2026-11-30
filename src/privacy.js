@@ -34,6 +34,8 @@ experience experiencing feeling feel felt bit lot lots several
 ate eat eating got get went go going came come took take bought buy paid pay called emailed texted met
 said told visited sent messaged invited owes lent having started stopped skipped missed slept woke
 good great okay fine weird random thing things gift extra again quick small large usual unusual
+family friends friend colleagues colleague team kids kid children partner wife husband mom dad mother
+father parents brother sister boss coworkers coworker people someone everyone myself others
 monday tuesday wednesday thursday friday saturday sunday january february march april may june july
 august september october november december gemini nano cloud ai`;
 
@@ -44,6 +46,10 @@ nausea anxiety stress cramps fever cough cold dizziness sore throat stomach ache
 allergy allergies energy`;
 
 const NAME_VERBS = new Set(['ate', 'emailed', 'called', 'texted', 'met', 'said', 'told', 'visited', 'paid', 'sent', 'messaged', 'invited', 'owes', 'lent']);
+// Words that usually come right before a person: "met rahul", "with Priya".
+const NAME_PRECEDERS = new Set(['with', 'met', 'told', 'asked', 'called', 'texted', 'emailed', 'messaged', 'visited', 'invited', 'friend', 'dr', 'mr', 'mrs', 'ms']);
+// Words that often follow a name at the start of a sentence: "Priya and I", "Priya went".
+const NAME_FOLLOWERS = new Set(['and', 'with', 'who', 'is', 'was', 'has', 'had', 'went', 'came', 'bought', 'gave', 'asked', 'wants', 'likes', 'loves', 'thinks', 'says']);
 
 export const MERCHANTS = new Set([
   'starbucks', 'uber', 'ola', 'lyft', 'amazon', 'flipkart', 'swiggy', 'zomato', 'netflix', 'spotify',
@@ -90,6 +96,17 @@ function isSentenceStart(str, offset) {
   return offset === 0 || /(^|[.!?:;\n"“(]\s*|[-•*]\s+|\d[.)]\s*)$/.test(before);
 }
 
+// True for words in a Title Case heading such as "2. Discretionary Routine Costs:".
+// Models write these often, and the capitals there don't mean a name.
+function isInHeading(str, offset) {
+  const lineStart = str.lastIndexOf('\n', offset - 1) + 1;
+  const colon = str.indexOf(':', offset);
+  if (colon === -1 || colon - lineStart > 80 || str.slice(lineStart, colon).includes('\n')) return false;
+  const segment = str.slice(lineStart, colon).replace(/^\s*(\d+[.)]|[-•*])\s*/, '');
+  const ws = segment.match(/[A-Za-z][A-Za-z'-]*/g) || [];
+  return ws.length > 0 && ws.length <= 8 && ws.every((w) => w.length <= 3 || /^[A-Z]/.test(w));
+}
+
 const ESC = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Returns { out, found } where found is a list of { text, type }.
@@ -130,9 +147,18 @@ export function scanSensitive(text, opts = {}) {
     const known = SAFE.has(lw) || labelTerms.has(lw) || HEALTH_TERMS.has(lw);
     if (known || lw.length < 3) return m;
     const capitalized = /^[A-Z][a-z]/.test(m);
-    if (capitalized && !isSentenceStart(source, offset)) return note(m, 'name or place'), '[name]';
-    const next = source.slice(offset + m.length).match(/^\s+([a-z]+)/i);
-    if (next && NAME_VERBS.has(next[1].toLowerCase())) return note(m, 'name'), '[name]';
+    if (capitalized && !isSentenceStart(source, offset) && !isInHeading(source, offset)) return note(m, 'name or place'), '[name]';
+    // Context around the word, e.g. "Priya and I", "Priya's", "met rahul".
+    const after = source.slice(offset + m.length, offset + m.length + 12);
+    const next = after.match(/^\s+([a-z]+)/i)?.[1]?.toLowerCase();
+    const prev = source.slice(Math.max(0, offset - 12), offset).match(/([a-z]+)\s+$/i)?.[1]?.toLowerCase();
+    const personContext =
+      (capitalized && /'s$/i.test(m)) ||
+      /^\s+and\s+(i|me)\b/i.test(after) ||
+      (next && NAME_VERBS.has(next)) ||
+      (prev && NAME_PRECEDERS.has(prev)) ||
+      (capitalized && next && NAME_FOLLOWERS.has(next));
+    if (personContext) return note(m, 'name'), '[name]';
     return m;
   });
 

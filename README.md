@@ -1,53 +1,85 @@
 # LocalPatterns
 
-Privacy-first personal health and finance logger for the #BuildHybridAI 2026 hackathon (Web/Chrome).
+Privacy-first health and spending tracker for the #BuildHybridAI 2026 hackathon (Web/Chrome).
 
-**Live demo:** https://local-patterns.web.app  
+**Live demo:** https://local-patterns.web.app
+**Demo video:** VIDEO_LINK_HERE
 **Repo:** https://github.com/meenanoolu/LocalPatterns
 
-I wanted AI insights on my spending and health without handing over the raw numbers or notes. Most apps treat that data as the product. LocalPatterns treats it as something that should stay on the device.
+I wanted AI help with my spending and my headaches without handing over the raw numbers or notes. Most apps treat that data as the product. LocalPatterns keeps it in the browser. Gemini Nano finds the patterns on the device, I review them, and only a cleaned summary can reach the cloud, after I agree.
 
-Gemini Nano looks at the local history and finds the patterns. I review them. Only a cleaned summary ever leaves the browser. The rest never does.
+![Overview](docs/screenshots/overview.png)
 
-## Who it’s for
+## Who it's for
 
-Anyone who wants useful AI on their money or symptoms but won’t give a health or finance app their raw data. People tracking headaches or fatigue, or watching a tight budget, who still want patterns they can act on.
+People tracking migraines, fatigue or a tight budget who want patterns they can act on, but won't give a health or finance app their raw data, their friends' names, or their bank details.
 
 ## How the hybrid works
 
-| Step | Where | Firebase AI Logic mode | What it sees |
-|------|-------|------------------------|--------------|
-| Quick log | On-device (Gemini Nano) | `ONLY_ON_DEVICE` | Your free-text sentence. Never sent to the cloud. Local rules parse it if Nano is missing. |
-| Extract patterns | Hybrid | `PREFER_ON_DEVICE` | Coarse category shares and trend. No notes, no exact amounts. Falls back to cloud only when Nano is unavailable. |
-| Insights | Cloud | `ONLY_IN_CLOUD` | Only the pattern text you reviewed and scrubbed. |
+All AI runs through **Firebase AI Logic** (`firebase/ai`). See [`src/firebase.js`](src/firebase.js) and [`src/App.jsx`](src/App.jsx).
 
-- Cloud insights return as structured JSON and render as action cards.
-- A privacy ledger lists every AI call, where it ran, and the bytes sent.
-- Every result shows its inference source badge and latency.
-- App Check is enabled. Remote Config controls the cloud prompt version.
-- Not medical or financial advice.
+| Step | Firebase AI Logic mode | Where it runs | What it sees |
+|------|------------------------|---------------|--------------|
+| Quick log ("spent 15 on oat milk latte") | `ONLY_ON_DEVICE` | Gemini Nano in Chrome | Your sentence. Never sent to the cloud. Local rules parse it if Nano is missing. |
+| Extract patterns, What-if | `PREFER_ON_DEVICE` | Nano when available, otherwise cloud | Rounded category shares, trend and count. No notes, names or exact amounts. |
+| Get insights | `ONLY_IN_CLOUD` with a JSON schema | Gemini in the cloud | Only the pattern text you reviewed, after redaction. |
+| Scrub, Why, Red-team | `ONLY_ON_DEVICE` | Gemini Nano | Your pattern text. Nano also looks for names the rules missed. |
+
+### Ask before the cloud
+When Nano isn't available, `PREFER_ON_DEVICE` would fall back to the cloud. The app asks first and shows the exact data it will send. You can allow it or use local rules only.
+
+![Consent before cloud fallback](docs/screenshots/consent.png)
+
+### Review and redact before sending
+Before anything goes to the cloud, the app removes names, places, merchants, emails, phone numbers and amounts. Words from your private notes, like a friend's name, are always blocked. **Scrub** also hides health terms. The **Privacy diff** shows what stays local and what is sent.
+
+![Redaction before sending](docs/screenshots/redaction.png)
+
+### Insights from the cloud
+Cloud insights come back as structured JSON (headline, three insights with actions, questions and a 7-day experiment) and render as cards. You can pin the experiment to the Finance or Health tab.
+
+![Cloud insights](docs/screenshots/insights.png)
+
+## Features
+
+- Finance and Health tabs with a 7-day summary, budget or severity goal, and a weekly chart.
+- Logging by typing, voice (Web Speech API), manual form, or pasting bank SMS lines.
+- Badges on every AI result showing where it ran (Nano or Cloud), the latency, and "Nano unavailable → Cloud" when the fallback happened.
+- **Force cloud (simulate no Nano)** in Settings, to show the fallback on a machine that has Nano.
+- Privacy levels for the cloud send: exact shares, ranges (25-50%), or category names only.
+- Privacy ledger listing every AI call, where it ran and the bytes sent, with a downloadable proof file.
+- Works offline as a PWA: logging and on-device AI keep working, and cloud send is disabled.
+
+## Firebase products used
+
+- **Firebase AI Logic** with the Gemini Developer API, using all three inference modes.
+- **App Check** with **Fraud Defense (formerly reCAPTCHA Enterprise)** in production. Debug tokens are used for local development only.
+- **Remote Config** delivers the cloud prompt version, shown in the footer.
+- **Firebase Hosting** for the live site.
 
 ## Built during the hackathon
 
-This project was built from scratch for #BuildHybridAI 2026. The hybrid inference flow (on-device extraction with consent-aware fallback, user-controlled redaction, privacy ledger, and structured cloud insights) was implemented during the submission window.
+Built from scratch for #BuildHybridAI 2026. The first commit is from 27 November 2026. Everything in this repo, including the hybrid flow, consent step, redaction, privacy ledger and structured cloud insights, was built during the submission period.
 
-## Setup
+## Run it yourself
 
-1. Create a Firebase project, add a Web app, and enable AI Logic and App Check.
+1. Create a Firebase project, add a Web app, and enable **AI Logic** (Gemini Developer API) and **App Check**.
 2. `cp .env.example .env` and fill in the values. `.env` is git-ignored.
-3. For local dev set `VITE_APPCHECK_DEBUG=true`, run the app, and register the debug token. For production set `VITE_RECAPTCHA_V3_SITE_KEY`.
+3. App Check:
+   - Local development: set `VITE_APPCHECK_DEBUG=true`, run the app, and register the debug token printed in the browser console under App Check > Manage debug tokens.
+   - Production: create a Fraud Defense (reCAPTCHA Enterprise) website key that allows your hosting domain, register it in App Check, and set `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY`. A real key overrides the debug flag in production builds.
 4. `npm install && npm run dev`
-5. Enable Gemini Nano in Chrome: `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input` set to Enabled, then restart.
+5. Enable Gemini Nano in Chrome: set `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input` to Enabled, then restart Chrome.
 
-## How to test without Nano
+## Test without Nano
 
-Turn on “Force cloud (simulate no Nano)” in Settings. Pattern extraction will use the cloud and show the “Nano unavailable → Cloud” badge.
+Open any Chrome without Nano, or turn on **Force cloud (simulate no Nano)** in Settings. Extract patterns will ask before using the cloud and then show the "Nano unavailable → Cloud" badge.
 
-## Notes
+## Limits
 
 - Data is stored only in this browser profile (`localStorage`). It is not encrypted.
-- Cloud payload is redacted before it leaves the browser.
-- Firebase web API keys are not secret; restrict them by HTTP referrer and enforce App Check.
+- Redaction is rule-based, plus a Nano check when Nano is available. It catches common names, places and contact details, but it can't promise to catch everything. Review the privacy diff before sending.
+- Not medical or financial advice.
 
 ## Deploy
 
@@ -55,3 +87,7 @@ Turn on “Force cloud (simulate no Nano)” in Settings. Pattern extraction wil
 npm run build
 firebase deploy --only hosting
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
