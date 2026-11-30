@@ -93,6 +93,7 @@ export default function App() {
   const [networkCount, setNetworkCount] = useState(0);
   const [privacyLevel, setPrivacyLevel] = useState(1);
   const [pasteText, setPasteText] = useState('');
+  const [showSettings, setShowSettings] = useState(false);
   const recognitionRef = useRef(null);
 
   const log = (e) => setLedger((l) => [{ t: new Date().toLocaleTimeString(), ...e }, ...l].slice(0, 20));
@@ -461,6 +462,9 @@ export default function App() {
           </nav>
 
           <div className="nav-status">
+            <button type="button" className="status-chip" onClick={() => setShowSettings(!showSettings)} title="Settings">
+              ⚙
+            </button>
             <span className="status-chip" title="Raw entries never leave this browser">
               🔒 Local · {rawCount} entries
             </span>
@@ -731,6 +735,23 @@ export default function App() {
                 ))}
               </div>
             </div>
+          </div>
+        )}
+
+        {showSettings && (
+          <div className="card" style={{margin: '20px auto', maxWidth: 480}}>
+            <div className="card-label">Settings</div>
+            <label style={{display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12}}>
+              <input type="checkbox" checked={allowFallback} onChange={(e) => setAllowFallback(e.target.checked)} />
+              Simulate no Nano (force hybrid fallback)
+            </label>
+            <div style={{fontSize: '0.85rem', marginBottom: 8}}>Privacy level for cloud send:</div>
+            <select value={privacyLevel} onChange={(e) => setPrivacyLevel(Number(e.target.value))} style={{marginBottom: 12}}>
+              <option value={1}>Exact shares</option>
+              <option value={2}>Bucketed ranges</option>
+              <option value={3}>Category names only</option>
+            </select>
+            <button className="btn" onClick={() => setShowSettings(false)}>Close</button>
           </div>
         )}
 
