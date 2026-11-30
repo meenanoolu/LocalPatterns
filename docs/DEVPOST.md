@@ -4,11 +4,11 @@ Copy each section into the matching Devpost field. Replace VIDEO_LINK_HERE first
 
 ## How judges can test (paste near the top of the description)
 
-**Try it in under a minute:**
+**How to test in 30 seconds:**
 
-- **With Gemini Nano** (Chrome 139+, flag enabled): Log any sentence. The badge shows **On-device · Nano (0 B sent)**.
-- **Without Nano** (or to test fallback): Open Settings → turn on **Force cloud (simulate no Nano)**. The app asks for consent and shows the exact payload before anything leaves.
-- **Sample data**: Click **Load sample history** so you don’t have to type entries.
+- Click **Load story data** / **Load sample history** to populate realistic Finance & Health logs.
+- With Gemini Nano enabled: Log any note (e.g., "spent 15 on latte with Priya") and watch the green `On-device · Nano (0 B sent)` badge appear.
+- Without Nano (or to test fallback): Toggle **Force cloud** in the header / Settings to trigger the explicit consent modal and inspect the exact scrubbed payload before it leaves your browser.
 
 Live site: https://local-patterns.web.app
 
@@ -34,7 +34,7 @@ firebase-ai-logic, gemini-nano, gemini, firebase-app-check, fraud-defense, fireb
 ---
 
 ## Inspiration
-I track my spending and my headaches. These are two of the most private things on my phone, and I wanted AI help with both without handing over the raw numbers, merchants, or notes. Every app that offered this treated the data as the product.
+I track my daily spending and my migraines, and wanted AI to surface patterns in each—without handing my bank SMS logs or symptom notes to a cloud server. Every app that offered this treated the data as the product.
 
 On-device models change that. Gemini Nano can find patterns in the browser, so the raw log never needs to leave. The cloud model is still better for structured advice, so the question became: how little does the cloud need to see, and can the user check it first?
 
@@ -43,49 +43,45 @@ LocalPatterns is a tracker with two tabs, Finance and Health.
 
 1. **Log privately.** Type "spent 15 on oat milk latte" or "headache 7/10", speak it, or paste bank SMS lines. Gemini Nano turns the sentence into an entry on the device. Entries live only in the browser.
 2. **Find patterns on the device.** Nano reads rounded category shares and trends (never notes or exact amounts) and writes the patterns it sees.
-3. **Review before anything leaves.** You can edit the patterns. The app removes names, places, merchants, emails, phone numbers and amounts, and blocks any word that appears in your private notes, such as a friend's name. Scrub also hides health terms. A side-by-side diff shows exactly what stays local and what would be sent.
-4. **Get insights from the cloud.** Only the reviewed text goes to Gemini, which returns structured insights, actions and a 7-day experiment you can pin.
-
-If Nano isn't available, the app asks before using the cloud and shows the exact data first. Every AI result is labeled with where it ran ("Nano" or "Nano unavailable → Cloud") and how long it took. A privacy ledger lists every call and the bytes sent.
+3. **Review before anything leaves.** You can edit the patterns. The app removes names, places, merchants, emails, phone numbers and amounts, and blocks any word that appears in your private notes. A side-by-side privacy diff shows exactly what stays local and what would be sent.
+4. **Get insights from the cloud.** Only the reviewed, scrubbed summary reaches Firebase AI Logic in the cloud for structured insights. You see the exact payload, the inference source badge, and a full privacy ledger.
 
 ## How I used Firebase AI Logic
-The app uses all three inference modes, each for a different privacy level:
+```
+Raw Log (localStorage)
+    → ONLY_ON_DEVICE (Nano parse + PII scrub + local audit)
+    → Human Diff Review Gate
+    → ONLY_IN_CLOUD (Typed JSON Insights)
+```
 
-- **`ONLY_ON_DEVICE`** for the most sensitive work: parsing free-text logs, scrubbing names, explaining patterns, and a local red-team check where Nano looks for quasi-identifiers (names, places, unique combinations) that the rules missed, so nothing sensitive reaches the cloud. This text never leaves the device.
-- **`PREFER_ON_DEVICE`** for pattern extraction and What-if questions. On Chrome with Nano, the work stays local. Without Nano, the SDK falls back to the cloud, but only with rounded shares, trend and count, and only after the user agrees.
-- **`ONLY_IN_CLOUD`** with a response schema for insights. The cloud model returns typed JSON (headline, insights with actions, questions, experiment) that renders as cards.
+- `ONLY_ON_DEVICE` for raw text parsing, scrubbing, and red-teaming.
+- `PREFER_ON_DEVICE` for pattern extraction (with explicit consent modal on cloud fallback).
+- `ONLY_IN_CLOUD` for final structured insights from the reviewed summary only.
 
-I read `inferenceSource` on every response to show where it ran and to count cloud calls and bytes in the ledger. A "Force cloud" setting lets judges see the fallback even on a machine that has Nano.
-
-Other Firebase products:
-- **App Check** with **Fraud Defense (formerly reCAPTCHA Enterprise)** protects the AI Logic calls in production. Debug tokens are used only in local development.
-- **Remote Config** delivers the cloud prompt version.
-- **Firebase Hosting** serves the live site.
-
-## Who it's for
-People tracking migraines, fatigue or a tight budget who want patterns they can act on, but won't give a health or finance app their raw data. No account, no bank linking.
+App Check (Fraud Defense) protects the cloud path. Remote Config versions the prompt. Every call shows inference source, latency, and bytes sent.
 
 ## How I built it
-React and Vite, the Firebase JS SDK (`firebase/ai`, `firebase/app-check`, `firebase/remote-config`), and Firebase Hosting. Entries are stored in `localStorage`. A service worker keeps logging and on-device AI working offline. Redaction is a local scanner combining pattern rules, a merchant list, words from the user's private notes, and context rules for names ("Priya and I", "met rahul"). When Nano is available, Nano also lists names and places the rules missed.
+Built with coding agents and Firebase agent skills (compatible with Antigravity, Claude Code, Cursor, and similar tools). React + Vite, Firebase JS SDK (`firebase/ai`, `firebase/app-check`, `firebase/remote-config`), Firebase Hosting. Entries stay in `localStorage`. Service worker for offline PWA support. Local redaction combines regex rules, merchant lists, context-aware name detection, and an optional Nano pass.
 
 ## Challenges
-- **The fallback leaked more than I expected.** My first version sent a category label like "Priya ate at" to the cloud, because the quick-log parser kept the first words of the sentence. I now map every entry to a generic label, clean labels again before any prompt, and ask before the fallback runs.
-- **Warning and redaction disagreed.** The leak warning and the Scrub button used different rules, so pressing Scrub didn't always clear the warning. One scanner now does both.
-- **Nano isn't everywhere.** Many judges won't have Nano enabled, so the cloud path had to be as clear and honest as the on-device path.
-- **App Check in production.** reCAPTCHA v3 is deprecated in the console, so I moved to Fraud Defense and fixed a key that only allowed localhost.
+- First cloud fallback leaked residual names from quick-log labels — fixed by generic labeling + double scrub + consent gate.
+- Redaction rules and leak warnings were out of sync — unified into one scanner.
+- Nano availability varies — made the consent and privacy-diff path crystal clear for judges without Nano.
+- App Check in production moved to Fraud Defense after reCAPTCHA v3 deprecation.
 
 ## Accomplishments
-- The raw log never leaves the browser, and the user sees exactly what does.
-- Each AI call has a visible location, latency and byte count.
-- All three Firebase AI Logic inference modes, each chosen for a reason.
+- Raw log never leaves the browser.
+- Visible data boundary on every AI call (source + bytes).
+- All three Firebase AI Logic modes used for the right reason.
+- One-click sample data so judges can test instantly.
 
 ## What I learned
-Hybrid inference is a privacy design tool, not just a cost saver. Choosing a mode per task (on-device for raw text, hybrid for coarse data, cloud for reviewed text) made the data flow easy to explain and to check.
+Hybrid inference is a privacy design tool. Choosing the mode per task makes the data flow easy to explain and verify.
 
 ## What's next
-- Health correlations computed on the device ("headaches are worse on poor-sleep days").
-- A printable summary to share with a doctor or accountant.
-- Receipt photos parsed by Nano's multimodal input.
+- On-device health correlations.
+- Printable doctor/accountant summary.
+- Multimodal receipt parsing with Nano.
 - Encrypted local storage.
 
 ## Built during the hackathon
