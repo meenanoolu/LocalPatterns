@@ -62,7 +62,7 @@ const NANO_LABEL = {
   'checking…': 'checking',
 };
 
-const LEAK_RE = /\$\d+|\b\d+\.\d{2}\b|\b[A-Z][a-z]+\b|starbucks|uber|headache|anxiety/gi;
+const LEAK_RE = /\$\d+|\b\d+\.\d{2}\b|starbucks|uber|mcdonalds|walmart|headache|anxiety|depression|migraine/gi;
 
 export default function App() {
   const [view, setView] = useState('home');
@@ -246,7 +246,7 @@ export default function App() {
     setBusy('quick');
     setError('');
     const start = performance.now();
-    const shape = mode === 'finance' ? '{\"amount\", number, \"category\", string}' : '{\"symptom\": string, \"severity\": integer 1-10}';
+    const shape = mode === 'finance' ? '{\"amount\": number, \"category\": string}' : '{\"symptom\": string, \"severity\": integer 1-10}';
     let parsed = null;
     let source = 'rules';
     try {
@@ -722,7 +722,15 @@ export default function App() {
                     <div style={{ marginTop: 6 }}><b>Cloud:</b> {compareResult.cloud}</div>
                   </div>
                 )}
-                {patternsRun && <div className="hint">{SOURCE_LABEL[patternsRun.source]} · {patternsRun.ms}ms</div>}
+                {patternsRun && (
+                      <div className="hint" style={{display: 'flex', alignItems: 'center', gap: 8, marginTop: 8}}>
+                        <span style={{background: patternsRun.source === 'in_cloud' ? '#8b5cf6' : '#10b981', color: 'white', padding: '2px 8px', borderRadius: 99, fontSize: '0.75rem'}}>
+                          {patternsRun.source === 'in_cloud' ? 'Cloud' : 'Nano'}
+                        </span>
+                        <span>{patternsRun.ms}ms</span>
+                        {allowFallback && patternsRun.source === 'in_cloud' && <span style={{color: '#92400e'}}>· fallback active</span>}
+                      </div>
+                    )}
               </div>
 
               {patterns && (
