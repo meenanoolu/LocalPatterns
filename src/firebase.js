@@ -1,5 +1,5 @@
 import { initializeApp } from "firebase/app";
-import { initializeAppCheck, ReCaptchaV3Provider } from "firebase/app-check";
+import { initializeAppCheck, ReCaptchaV3Provider, ReCaptchaEnterpriseProvider } from "firebase/app-check";
 import { getAI, getGenerativeModel, GoogleAIBackend, InferenceMode, Schema } from "firebase/ai";
 import { getRemoteConfig, fetchAndActivate, getValue } from "firebase/remote-config";
 
@@ -41,17 +41,27 @@ export const insightSchema = Schema.object({
 if (firebaseConfigured) {
   const app = initializeApp(firebaseConfig);
 
-  // A real reCAPTCHA v3 key always wins in production builds, even if the
-  // debug flag is still set in .env. Debug tokens are for local dev, or when
-  // no key exists yet.
-  const useDebug = env.VITE_APPCHECK_DEBUG === 'true' && (env.DEV || !env.VITE_RECAPTCHA_V3_SITE_KEY);
+  // A real key always wins in production builds, even if the debug flag is
+  // still set in .env. Debug tokens are for local dev, or when no key exists yet.
+  // Fraud Defense (formerly reCAPTCHA Enterprise) is preferred; reCAPTCHA v3 is deprecated.
+  const enterpriseKey = env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY;
+  const hasKey = Boolean(enterpriseKey || env.VITE_RECAPTCHA_V3_SITE_KEY);
+  const useDebug = env.VITE_APPCHECK_DEBUG === 'true' && (env.DEV || !hasKey);
   if (useDebug) {
     self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
     initializeAppCheck(app, {
-      provider: new ReCaptchaV3Provider(env.VITE_RECAPTCHA_V3_SITE_KEY || 'unused-in-debug'),
+      provider: enterpriseKey
+        ? new ReCaptchaEnterpriseProvider(enterpriseKey)
+        : new ReCaptchaV3Provider(env.VITE_RECAPTCHA_V3_SITE_KEY || 'unused-in-debug'),
       isTokenAutoRefreshEnabled: true,
     });
     appCheckMode = 'debug';
+  } else if (enterpriseKey) {
+    initializeAppCheck(app, {
+      provider: new ReCaptchaEnterpriseProvider(enterpriseKey),
+      isTokenAutoRefreshEnabled: true,
+    });
+    appCheckMode = 'fraud-defense';
   } else if (env.VITE_RECAPTCHA_V3_SITE_KEY) {
     initializeAppCheck(app, {
       provider: new ReCaptchaV3Provider(env.VITE_RECAPTCHA_V3_SITE_KEY),
