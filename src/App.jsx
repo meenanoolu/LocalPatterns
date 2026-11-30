@@ -199,7 +199,7 @@ export default function App() {
     try {
       const model = onDeviceModel;
       if (!model) throw new Error('no model');
-      const r = await model.generateContent(`You are a red-team attacker. Read this summary and list what personal details you could still infer (names, places, employers, specific conditions). Give a residual risk score from 1-10. Stay brief.\n\nSummary: ${patterns}`);
+      const r = await model.generateContent(`You are a red-team attacker. Read this summary and list what personal details you could still infer (names, places, employers, specific conditions). Give a residual risk score from 1-10. Stay brief.\n\nSummary: ${patterns.replace(/\*\*/g, '')}`);
       setRedTeamResult(r.response.text().trim());
       log({ where: 'on_device', what: 'Red-team attack', sent: 0, payload: '' });
     } catch {
@@ -382,7 +382,7 @@ export default function App() {
     try {
       const model = onDeviceModel;
       if (!model) throw new Error('no model');
-      const r = await model.generateContent(`Explain briefly which local patterns most influenced this summary. Stay high-level. Do not list exact amounts.\n\nSummary: ${patterns}`);
+      const r = await model.generateContent(`Explain briefly which local patterns most influenced this summary. Stay high-level. Do not list exact amounts.\n\nSummary: ${patterns.replace(/\*\*/g, '')}`);
       setWhyResult(r.response.text().trim());
       log({ where: 'on_device', what: 'Why this pattern', sent: 0, payload: '' });
     } catch {
@@ -582,7 +582,9 @@ export default function App() {
                       {mode === 'finance' ? `$${totalSpend.toFixed(0)}` : avgSev}
                     </div>
                     <div style={{fontSize: '0.85rem', color: '#6b7280'}}>
-                      {mode === 'finance' ? 'spent this week' : 'avg severity'} · {progress}% of goal
+                      {mode === 'finance' 
+                        ? `spent this week · ${progress}% of $${goal} budget` 
+                        : `avg severity · ${progress > 100 ? 'above' : progress + '% of'} goal`}
                     </div>
                   </div>
                   {experiment && (
@@ -710,7 +712,7 @@ export default function App() {
                           <span key={c.name} style={{background: '#f0fdf4', padding: '4px 10px', borderRadius: 99, fontSize: '0.8rem'}}>{c.name} {c.share}%</span>
                         ))}
                       </div>
-                      <div style={{ whiteSpace: 'pre-wrap', fontSize: '0.9rem' }}>{patterns}</div>
+                      <div style={{ whiteSpace: 'pre-wrap', fontSize: '0.9rem' }}>{patterns.replace(/\*\*/g, '')}</div>
                     </div>
                   )}
                 {patterns && (
@@ -753,7 +755,7 @@ export default function App() {
                       <option value={3}>Category names only</option>
                     </select>
                   </div>
-                  <textarea value={patterns} onChange={(e) => setPatterns(e.target.value)} rows={4} />
+                  <textarea value={patterns.replace(/\*\*/g, '')} onChange={(e) => setPatterns(e.target.value)} rows={4} />
                   {leaks.length > 0 && (
                     <div style={{ marginTop: 8, padding: '8px 12px', background: '#fffbeb', borderRadius: 8, fontSize: '0.82rem', color: '#92400e' }}>
                       Possible sensitive items: {leaks.join(', ')}
