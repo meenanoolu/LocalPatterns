@@ -18,7 +18,7 @@ export function summarize(entries, mode) {
     : list.reduce((s, x) => s + (Number(x.severity) || 0), 0) / list.length;
 
   // Simple trend: compare recent half vs older half
-  const sorted = [...list].sort((a, b) => a.date.localeCompare(b.date));
+  const sorted = [...list].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   const mid = Math.floor(sorted.length / 2);
   const older = sorted.slice(0, mid);
   const recent = sorted.slice(mid);
@@ -163,7 +163,7 @@ export function weekSeries(entries, mode) {
 }
 
 export function buildWhatIfPrompt(mode, change, summary) {
-  return `The user is considering a change: "${change}". Based only on these anonymized local patterns and correlations, estimate the likely impact in 1-2 short sentences. Do not invent specific dollar amounts or medical advice.\n\nPatterns: ${JSON.stringify(summary)}`;
+  return `The user is considering a change: \"${change}\". Based only on these anonymized local patterns and correlations, estimate the likely impact in 1-2 short sentences. Do not invent specific dollar amounts or medical advice.\n\nPatterns: ${JSON.stringify(summary)}`;
 }
 
 export function buildPrivacyReceipt(rawEntry, outboundPayload) {
