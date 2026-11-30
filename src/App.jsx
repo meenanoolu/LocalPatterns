@@ -616,11 +616,32 @@ export default function App() {
                     })}
                   </svg>
                 </div>
+
+                <div className="card" style={{marginBottom: 16, background: '#f8fafc'}}>
+                  <div style={{display: 'flex', gap: 12, fontSize: '0.85rem', alignItems: 'center'}}>
+                    <span style={{background: '#10b981', color: 'white', padding: '4px 10px', borderRadius: 99}}>1. Find patterns</span>
+                    <span>→</span>
+                    <span style={{background: patterns ? '#0ea5e9' : '#e5e7eb', color: patterns ? 'white' : '#6b7280', padding: '4px 10px', borderRadius: 99}}>2. Review</span>
+                    <span>→</span>
+                    <span style={{background: insight ? '#8b5cf6' : '#e5e7eb', color: insight ? 'white' : '#6b7280', padding: '4px 10px', borderRadius: 99}}>3. Cloud insights</span>
+                  </div>
+                  <div className="hint" style={{marginTop: 8}}>On-device extraction → you review → only cleaned text goes to cloud</div>
+                </div>
+
                 <div className="card-label">Extract patterns</div>
                 <button className="btn primary" onClick={extractPatterns} disabled={!!busy}>
                   {busy === 'extract' ? 'Extracting...' : 'Extract on-device'}
                 </button>
-                {patterns && <div style={{ marginTop: 12, whiteSpace: 'pre-wrap', fontSize: '0.9rem' }}>{patterns}</div>}
+                {patterns && (
+                    <div style={{ marginTop: 12 }}>
+                      <div style={{display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8}}>
+                        {summary.classes.slice(0, 4).map(c => (
+                          <span key={c.name} style={{background: '#f0fdf4', padding: '4px 10px', borderRadius: 99, fontSize: '0.8rem'}}>{c.name} {c.share}%</span>
+                        ))}
+                      </div>
+                      <div style={{ whiteSpace: 'pre-wrap', fontSize: '0.9rem' }}>{patterns}</div>
+                    </div>
+                  )}
                 {patterns && (
                   <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <button className="btn" onClick={runWhy} disabled={!!busy}>Why this pattern</button>
