@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { onDeviceModel, cloudModel, hybridModel, firebaseConfigured, cloudPromptVersion } from './firebase';
+import { onDeviceModel, cloudModel, hybridModel, plainCloudModel, firebaseConfigured, cloudPromptVersion } from './firebase';
 import { summarize, localPatterns, redact, parseQuickLog, coerceEntry, weekSeries, buildWhatIfPrompt, STORY_ENTRIES } from './patterns';
 import ScrollStory from './ScrollStory';
 
@@ -300,7 +300,7 @@ export default function App() {
       };
       const prompt = `You are analyzing private ${mode} data that never left this device. Identify 3 meaningful patterns from these rounded shares and trends only. Do not invent exact amounts. Keep it short and concrete.\n\nData: ${JSON.stringify(coarse)}`;
     try {
-      const model = allowFallback ? cloudModel : onDeviceModel;
+      const model = allowFallback ? plainCloudModel : hybridModel;
       if (!model) throw new Error('Firebase not configured');
       const result = await model.generateContent(prompt);
       const source = result.response.inferenceSource || 'on_device';
@@ -392,7 +392,7 @@ export default function App() {
     try {
       const prompt = `Summarize these anonymized patterns in one short sentence: ${outbound}`;
       const local = onDeviceModel ? await onDeviceModel.generateContent(prompt) : null;
-      const cloud = cloudModel ? await cloudModel.generateContent(prompt) : null;
+      const cloud = plainCloudModel ? await plainCloudModel.generateContent(prompt) : null;
       setCompareResult({
         local: local ? local.response.text().trim() : 'Unavailable',
         cloud: cloud ? cloud.response.text().trim() : 'Unavailable',
