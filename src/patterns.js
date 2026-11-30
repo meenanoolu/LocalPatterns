@@ -124,7 +124,7 @@ export function parseQuickLog(text, mode) {
 
     let category = 'Other';
     const after = t.slice(amountMatch.index + amountMatch[0].length);
-    const words = after.replace(/spent|on|with|for|at|the|a|an/g, '').trim().split(/\s+/).filter(Boolean);
+    const words = after.replace(/\b(spent|on|with|for|at|the|a|an)\b/gi, '').trim().split(/\s+/).filter(Boolean);
     if (words.length) {
       category = words.slice(0, 2).join(' ');
       category = category.charAt(0).toUpperCase() + category.slice(1);
