@@ -2,6 +2,16 @@
 
 Copy each section into the matching Devpost field. Replace VIDEO_LINK_HERE first.
 
+## How judges can test (paste near the top of the description)
+
+**Try it in under a minute:**
+
+- **With Gemini Nano** (Chrome 139+, flag enabled): Log any sentence. The badge shows **On-device · Nano (0 B sent)**.
+- **Without Nano** (or to test fallback): Open Settings → turn on **Force cloud (simulate no Nano)**. The app asks for consent and shows the exact payload before anything leaves.
+- **Sample data**: Click **Load sample history** so you don’t have to type entries.
+
+Live site: https://local-patterns.web.app
+
 ---
 
 ## Project name
@@ -24,9 +34,9 @@ firebase-ai-logic, gemini-nano, gemini, firebase-app-check, fraud-defense, fireb
 ---
 
 ## Inspiration
-I track my spending and my headaches, and I wanted AI to tell me what connects them. But every app that offers this wants the raw data: exact amounts, merchants, symptoms, notes about who I was with. For health and money, that data is the most personal thing I have.
+I track my spending and my headaches. These are two of the most private things on my phone, and I wanted AI help with both without handing over the raw numbers, merchants, or notes. Every app that offered this treated the data as the product.
 
-On-device models change that. If Gemini Nano can find the pattern in the browser, the raw log never needs to leave. The cloud model is still smarter for advice, so the question became: how little does the cloud need to see, and can the user check it first?
+On-device models change that. Gemini Nano can find patterns in the browser, so the raw log never needs to leave. The cloud model is still better for structured advice, so the question became: how little does the cloud need to see, and can the user check it first?
 
 ## What it does
 LocalPatterns is a tracker with two tabs, Finance and Health.
@@ -41,7 +51,7 @@ If Nano isn't available, the app asks before using the cloud and shows the exact
 ## How I used Firebase AI Logic
 The app uses all three inference modes, each for a different privacy level:
 
-- **`ONLY_ON_DEVICE`** for the most sensitive work: parsing free-text logs, scrubbing names, explaining patterns, and a "red-team" check where Nano tries to re-identify the user from the summary. This text never leaves the device.
+- **`ONLY_ON_DEVICE`** for the most sensitive work: parsing free-text logs, scrubbing names, explaining patterns, and a local red-team check where Nano looks for quasi-identifiers (names, places, unique combinations) that the rules missed, so nothing sensitive reaches the cloud. This text never leaves the device.
 - **`PREFER_ON_DEVICE`** for pattern extraction and What-if questions. On Chrome with Nano, the work stays local. Without Nano, the SDK falls back to the cloud, but only with rounded shares, trend and count, and only after the user agrees.
 - **`ONLY_IN_CLOUD`** with a response schema for insights. The cloud model returns typed JSON (headline, insights with actions, questions, experiment) that renders as cards.
 
