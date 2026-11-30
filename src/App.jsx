@@ -448,6 +448,29 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      {showSettings && (
+        <div style={{
+          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 100,
+          display: 'flex', alignItems: 'flex-start', justifyContent: 'center', paddingTop: 80
+        }} onClick={() => setShowSettings(false)}>
+          <div className="card" style={{maxWidth: 420, width: '90%', position: 'relative'}} onClick={(e) => e.stopPropagation()}>
+            <div className="card-label">Settings</div>
+            <label style={{display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16}}>
+              <input type="checkbox" checked={allowFallback} onChange={(e) => setAllowFallback(e.target.checked)} />
+              Simulate no Nano (force hybrid fallback)
+            </label>
+            <div style={{fontSize: '0.85rem', marginBottom: 8}}>Privacy level for cloud send</div>
+            <select value={privacyLevel} onChange={(e) => setPrivacyLevel(Number(e.target.value))} style={{marginBottom: 16, width: '100%'}}>
+              <option value={1}>Exact shares</option>
+              <option value={2}>Bucketed ranges</option>
+              <option value={3}>Category names only</option>
+            </select>
+            <div style={{display: 'flex', gap: 8, justifyContent: 'flex-end'}}>
+              <button className="btn" onClick={() => setShowSettings(false)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="nav-wrap">
         <header className="pill-nav">
           <button className="brand" onClick={() => switchView('home')}>
@@ -735,23 +758,6 @@ export default function App() {
                 ))}
               </div>
             </div>
-          </div>
-        )}
-
-        {showSettings && (
-          <div className="card" style={{margin: '20px auto', maxWidth: 480}}>
-            <div className="card-label">Settings</div>
-            <label style={{display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12}}>
-              <input type="checkbox" checked={allowFallback} onChange={(e) => setAllowFallback(e.target.checked)} />
-              Simulate no Nano (force hybrid fallback)
-            </label>
-            <div style={{fontSize: '0.85rem', marginBottom: 8}}>Privacy level for cloud send:</div>
-            <select value={privacyLevel} onChange={(e) => setPrivacyLevel(Number(e.target.value))} style={{marginBottom: 12}}>
-              <option value={1}>Exact shares</option>
-              <option value={2}>Bucketed ranges</option>
-              <option value={3}>Category names only</option>
-            </select>
-            <button className="btn" onClick={() => setShowSettings(false)}>Close</button>
           </div>
         )}
 
