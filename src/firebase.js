@@ -20,6 +20,7 @@ export const firebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfi
 export let appCheckMode = 'off';
 export let onDeviceModel = null;
 export let cloudModel = null;
+export let plainCloudModel = null;
 export let hybridModel = null;
 export let remoteConfig = null;
 export let cloudPromptVersion = '1.0';
@@ -70,6 +71,11 @@ if (firebaseConfigured) {
 
   hybridModel = getGenerativeModel(ai, {
     mode: InferenceMode.PREFER_ON_DEVICE,
+    inCloudParams: { model: cloudName },
+  });
+
+  plainCloudModel = getGenerativeModel(ai, {
+    mode: InferenceMode.ONLY_IN_CLOUD,
     inCloudParams: { model: cloudName },
   });
 
