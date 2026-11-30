@@ -157,7 +157,7 @@ export default function App() {
 
   const scrub = () => {
     let cleaned = redact(patterns);
-    cleaned = cleaned.replace(/\b(headache|migraine|anxiety|depression|mcdonalds|walmart|starbucks|uber)\b/gi, '[redacted]');
+    cleaned = cleaned.replace(/\b(headaches?|migraines?|anxiety|depression|mcdonalds|walmart|starbucks|uber)\b/gi, '[redacted]');
     setPatterns(cleaned);
   };
 
@@ -248,7 +248,7 @@ export default function App() {
     setBusy('quick');
     setError('');
     const start = performance.now();
-    const shape = mode === 'finance' ? '{\"amount\": number, \"category\", string}' : '{\"symptom\": string, \"severity\": integer 1-10}';
+    const shape = mode === 'finance' ? '{\"amount\": number, \"category\": string}' : '{\"symptom\": string, \"severity\": integer 1-10}';
     let parsed = null;
     let source = 'rules';
     try {
@@ -311,6 +311,7 @@ export default function App() {
       const source = result.response.inferenceSource || 'on_device';
       setPatterns(result.response.text().trim());
       setPatternsRun({ source, ms: Math.round(performance.now() - start) });
+      if (source === 'in_cloud') setNetworkCount(c => c + 1);
       log({
         where: source,
         what: 'Extracted meaningful patterns',
