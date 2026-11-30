@@ -292,9 +292,15 @@ export default function App() {
     setInsightRun(null);
     setWhyResult('');
     const start = performance.now();
-    const prompt = `You are analyzing private ${mode} data that never left this device. Identify 3 meaningful patterns (not just percentages). For each, say what it implies for the person's week. Keep it short and concrete.\n\nData: ${JSON.stringify(summary)}`;
+    const coarse = {
+        categories: summary.classes.map(c => ({ name: c.name, share: c.share })),
+        trend: summary.trend,
+        count: summary.count,
+        correlations: summary.correlations || []
+      };
+      const prompt = `You are analyzing private ${mode} data that never left this device. Identify 3 meaningful patterns from these rounded shares and trends only. Do not invent exact amounts. Keep it short and concrete.\n\nData: ${JSON.stringify(coarse)}`;
     try {
-      const model = allowFallback ? hybridModel : onDeviceModel;
+      const model = allowFallback ? cloudModel : onDeviceModel;
       if (!model) throw new Error('Firebase not configured');
       const result = await model.generateContent(prompt);
       const source = result.response.inferenceSource || 'on_device';
@@ -315,7 +321,14 @@ export default function App() {
     setBusy('');
   };
 
-  const outbound = redact(patterns);
+  const applyPrivacy = (text) => {
+    if (!text) return '';
+    let out = redact(text);
+    if (privacyLevel >= 2) out = out.replace(/\b\d+%/g, '[share]');
+    if (privacyLevel >= 3) out = out.replace(/\b[A-Za-z]{4,}\b/g, '[category]');
+    return out;
+  };
+  const outbound = applyPrivacy(patterns);
   const getCloudInsight = async () => {
     if (!online) return;
     setBusy('cloud');
