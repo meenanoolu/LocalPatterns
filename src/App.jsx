@@ -461,13 +461,16 @@ export default function App() {
           </nav>
 
           <div className="nav-status">
+            <span className="status-chip" title="Raw entries never leave this browser">
+              🔒 Local · {rawCount} entries
+            </span>
             <span className="status-chip">
               <span className={`dot ${nano === 'available' ? 'ok' : ''}`} />
               Nano {nanoText}
             </span>
             <span className="status-chip" title={online ? 'Cloud calls available' : 'On-device only. Cloud send disabled.'}>
               <span className={`dot ${online ? 'ok' : ''}`} />
-              {online ? 'Online' : 'Offline — Local AI'}
+              {online ? 'Online' : 'Offline'}
             </span>
           </div>
         </header>
@@ -574,13 +577,15 @@ export default function App() {
               </div>
 
               <div className="card">
-                <div className="card-label">Recent</div>
-                {current.slice(0, 5).map((x) => (
-                  <div key={x.id} className="entry-row">
-                    <span>{x.date}</span>
-                    <span>{mode === 'finance' ? `$${x.amount} · ${x.category}` : `${x.symptom} · ${x.severity}/10`}</span>
+                <div className="card-label">Recent entries</div>
+                {current.slice(0, 8).map((x) => (
+                  <div key={x.id} className="entry-row" style={{alignItems: 'center'}}>
+                    <span style={{fontSize: '0.8rem', color: '#6b7280'}}>{x.date}</span>
+                    <span style={{flex: 1, marginLeft: 12}}>{mode === 'finance' ? `$${x.amount} · ${x.category}` : `${x.symptom} · ${x.severity}/10`}</span>
+                    <button type="button" className="btn" style={{padding: '2px 8px', fontSize: '0.75rem'}} onClick={() => save(entries.filter(e => e.id !== x.id))}>✕</button>
                   </div>
                 ))}
+                {current.length === 0 && <div className="hint">No entries yet. Use Quick log above.</div>}
               </div>
 
               <div className="card">
