@@ -5,11 +5,13 @@ Privacy-first personal health and finance logger for the #BuildHybridAI 2026 hac
 **Live demo:** https://local-patterns.web.app  
 **Repo:** https://github.com/meenanoolu/LocalPatterns
 
-Most health and spending apps want your raw data. LocalPatterns doesn’t. Your notes, amounts, and symptoms stay in this browser. Gemini Nano finds the patterns on-device. You review them. Only a cleaned summary ever leaves.
+I wanted AI insights on my spending and health without handing over the raw numbers or notes. Most apps treat that data as the product. LocalPatterns treats it as something that should stay on the device.
+
+Gemini Nano looks at the local history and finds the patterns. I review them. Only a cleaned summary ever leaves the browser. The rest never does.
 
 ## Who it’s for
 
-People who want AI insights on their money and health but won’t hand raw amounts, symptoms, or notes to a cloud service. Ideal for anyone managing a tight budget or tracking symptoms like headaches or fatigue who wants privacy by default.
+Anyone who wants useful AI on their money or symptoms but won’t give a health or finance app their raw data. People tracking headaches or fatigue, or watching a tight budget, who still want patterns they can act on.
 
 ## How the hybrid works
 
