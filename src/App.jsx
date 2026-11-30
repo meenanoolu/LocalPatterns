@@ -358,7 +358,7 @@ export default function App() {
     setBusy('whatif');
     setWhatIfResult('');
     try {
-      const model = onDeviceModel || hybridModel;
+      const model = hybridModel;
       if (!model) throw new Error('no model');
       const r = await model.generateContent(buildWhatIfPrompt(mode, whatIf, summary));
       setWhatIfResult(r.response.text().trim());
@@ -470,7 +470,7 @@ export default function App() {
             <div className="card-label">Settings</div>
             <label style={{display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16}}>
               <input type="checkbox" checked={allowFallback} onChange={(e) => setAllowFallback(e.target.checked)} />
-              Simulate no Nano (force hybrid fallback)
+              Force cloud (simulate no Nano)
             </label>
             <div style={{fontSize: '0.85rem', marginBottom: 8}}>Privacy level for cloud send</div>
             <select value={privacyLevel} onChange={(e) => setPrivacyLevel(Number(e.target.value))} style={{marginBottom: 16, width: '100%'}}>
@@ -594,8 +594,8 @@ export default function App() {
                   <div style={{fontSize: '0.9rem'}}>
                     Gemini Nano is currently <b>{nano}</b>.
                     {allowFallback
-                      ? ' Hybrid fallback is on — cloud will be used when needed.'
-                      : ' Turn on the fallback toggle below to still get insights via the cloud.'}
+                      ? ' Force cloud is on — patterns will come from the cloud.'
+                      : ' Nano unavailable. Patterns will use the cloud automatically when you extract.'}
                   </div>
                 </div>
               )}
@@ -662,7 +662,7 @@ export default function App() {
               <div className="card">
                 <label className="status-chip" style={{cursor: 'pointer'}}>
                   <input type="checkbox" checked={allowFallback} onChange={(e) => setAllowFallback(e.target.checked)} style={{marginRight: 6}} />
-                  Simulate no Nano (force hybrid fallback)
+                  Force cloud (simulate no Nano)
                 </label>
               </div>
 
@@ -728,7 +728,11 @@ export default function App() {
                           {patternsRun.source === 'in_cloud' ? 'Cloud' : 'Nano'}
                         </span>
                         <span>{patternsRun.ms}ms</span>
-                        {allowFallback && patternsRun.source === 'in_cloud' && <span style={{color: '#92400e'}}>· fallback active</span>}
+                        {patternsRun.source === 'in_cloud' && (
+                          <span style={{color: '#92400e'}}>
+                            {allowFallback ? '· forced cloud' : '· Nano unavailable → Cloud'}
+                          </span>
+                        )}
                       </div>
                     )}
               </div>
