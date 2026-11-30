@@ -25,39 +25,35 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
-html, body, #root {
-  min-height: 100%;
-  height: 100%;
-  margin: 0;
-}
-
 html {
+  height: 100%;
   background: 
-    radial-gradient(ellipse 100% 70% at 0% 10%, rgba(255, 180, 195, 0.75) 0%, transparent 55%),
-    radial-gradient(ellipse 90% 60% at 100% 5%, rgba(170, 210, 255, 0.7) 0%, transparent 55%),
-    radial-gradient(ellipse 80% 55% at 85% 90%, rgba(160, 230, 190, 0.6) 0%, transparent 55%),
-    radial-gradient(ellipse 60% 50% at 20% 80%, rgba(255, 220, 200, 0.5) 0%, transparent 55%),
-    radial-gradient(ellipse 40% 30% at 50% 50%, rgba(240, 200, 220, 0.25) 0%, transparent 60%),
-    linear-gradient(160deg, #fef6f4 0%, #f5f1ee 45%, #eef3f0 100%);
+    radial-gradient(ellipse 120% 80% at 0% 0%, rgba(255, 180, 195, 0.8) 0%, transparent 50%),
+    radial-gradient(ellipse 100% 70% at 100% 0%, rgba(170, 210, 255, 0.75) 0%, transparent 50%),
+    radial-gradient(ellipse 90% 60% at 100% 100%, rgba(160, 230, 190, 0.65) 0%, transparent 50%),
+    radial-gradient(ellipse 70% 50% at 0% 100%, rgba(255, 220, 200, 0.55) 0%, transparent 50%),
+    linear-gradient(160deg, #fef6f4 0%, #f5f1ee 40%, #eef3f0 100%);
   background-attachment: fixed;
   background-size: cover;
+}
+
+body, #root, .app-shell {
   min-height: 100%;
+  margin: 0;
+  background: transparent;
 }
 
 body {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  background: transparent;
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
   line-height: 1.5;
-  min-height: 100%;
 }
 
 .app-shell {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: transparent;
 }
 
 .nav-wrap {
@@ -120,11 +116,13 @@ body {
 .dot.ok { background: #10b981; }
 
 .content {
-  flex: 1; padding: 40px 20px 60px; max-width: 1100px; margin: 0 auto; width: 100%;
+  flex: 1; padding: 40px 20px 80px; max-width: 1100px; margin: 0 auto; width: 100%;
+  background: transparent;
 }
 
 .hero {
-  text-align: center; padding: 40px 0 30px;
+  text-align: center; padding: 40px 0 60px;
+  background: transparent;
 }
 
 .eyebrow {
